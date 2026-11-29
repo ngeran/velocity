@@ -45,10 +45,13 @@ function clampPct(v) {
 
 function normalizeApp(raw) {
     const a = obj(raw);
+    // kind: "appimage" (default): built from versions.json, UPDATE downloads it.
+    //       "flake": pinned as a flake input — check-only, bumped by hand.
     return {
         app: str(a.app),
         displayName: str(a.displayName || a.app),
         repo: str(a.repo),
+        kind: str(a.kind || "appimage"),
         installed: str(a.installed),
         latest: str(a.latest),
         url: str(a.url),
@@ -98,6 +101,36 @@ function appProgress(progress, app) {
     return p.apps[str(app)] || null;
 }
 
+// Whether artcraft-upgrade can bump this row (it cannot: a flake pin).
+function canUpgrade(app) {
+    const a = normalizeApp(app);
+    return a.kind !== "flake";
+}
+
+// The panel lists the rows one section per kind, under a caption. The order is
+// fixed so sections never swap places when status.json is rewritten; a kind
+// with no row gets no section, and a kind without a title shows its own name.
+const SECTION_ORDER = ["appimage", "flake"];
+const SECTION_TITLES = { appimage: "APPLICATIONS", flake: "FLAKE-PINNED" };
+
+function sections(apps) {
+    // No prototype: a kind spelled like an Object member ("toString",
+    // "__proto__") must still get a bucket of its own.
+    const byKind = Object.create(null);
+    arr(apps).map(normalizeApp).forEach(function(a) {
+        if (!byKind[a.kind]) byKind[a.kind] = [];
+        byKind[a.kind].push(a);
+    });
+    const known = SECTION_ORDER.filter(function(k) { return byKind[k]; });
+    const extra = Object.keys(byKind)
+        .filter(function(k) { return SECTION_ORDER.indexOf(k) === -1; })
+        .sort();
+    return known.concat(extra).map(function(k) {
+        const titled = Object.prototype.hasOwnProperty.call(SECTION_TITLES, k);
+        return { kind: k, title: titled ? SECTION_TITLES[k] : k.toUpperCase(), apps: byKind[k] };
+    });
+}
+
 function rowState(app, progress) {
     const a = normalizeApp(app);
     const p = appProgress(progress, a.app);
@@ -106,7 +139,7 @@ function rowState(app, progress) {
         if (p.phase === "error") return "retry";
         return p.phase;
     }
-    if (a.state === "outdated") return "update";
+    if (a.state === "outdated") return a.kind === "flake" ? "manual" : "update";
     if (a.state === "current") return "current";
     if (a.state === "waiting") return "waiting";
     if (a.state === "error") return "error";
@@ -157,6 +190,8 @@ export {
     normalizeProgress,
     appProgress,
     rowState,
+    canUpgrade,
+    sections,
     phaseLabel,
     versionLabel,
     relativeTime,

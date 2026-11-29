@@ -4,7 +4,7 @@
   "id": "nikos.artcraft",
   "name": "ArtCraft",
   "version": "0.1.0",
-  "description": "PhotoCraft / VectorCraft / PdfCraft update indicator: boot check, version table, per-app upgrades with live progress.",
+  "description": "PhotoCraft / VectorCraft / PdfCraft update indicator: boot check, version table, per-app upgrades with live progress. Flake-pinned tools (mddog) appear as check-only rows.",
   "author": "nikos",
   "license": "MIT",
   "kinds": [

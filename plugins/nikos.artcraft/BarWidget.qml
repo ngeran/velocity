@@ -1,10 +1,11 @@
 // =============================================================================
 // nikos.artcraft — bar widget (plugin api 2)
 // =============================================================================
-// Rest: palette glyph. Updates pending: up-arrow glyph + accent + count on
+// Rest: package-up glyph. Updates pending: download glyph + accent + count on
 // hover. Upgrading: pulsing glyph. Failure: error colour.
-// Click toggles the ArtCraft panel. The shared state lives in ServiceRoot.qml
-// (ctx.service), so every output sees the same status/progress.
+// Click toggles the SOFTWARE panel (the plugin keeps its artcraft id: its
+// scripts and state files are artcraft-*). The shared state lives in
+// ServiceRoot.qml (ctx.service), so every output sees the same status/progress.
 // =============================================================================
 import QtQuick
 import QtQuick.Layouts
@@ -28,10 +29,11 @@ Item {
     BarPill {
         id: pill
         ctx: root.ctx
+        // md-package_up (U+F03D5), present in JetBrainsMono Nerd Font.
         icon: root.upgrading ? "󰔟"
             : root.failed ? "󰅚"
             : root.count > 0 ? "󰇚"
-            : "󰏘"
+            : "\u{f03d5}"
         label: root.upgrading ? "UPGRADING"
             : root.failed ? "FAILED"
             : root.count > 0 ? root.count + " UPDATE" + (root.count === 1 ? "" : "S")
@@ -60,8 +62,8 @@ Item {
         id: panel
         ctx: root.ctx
         anchorItem: root
-        title: "ARTCRAFT"
-        icon: "󰏘"
+        title: "SOFTWARE"
+        icon: "\u{f03d5}"
         contentWidth: 680
         onOpen: function() {
             if (root.svc && root.svc.shouldCheck()) root.svc.check()

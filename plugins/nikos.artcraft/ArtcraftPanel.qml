@@ -1,15 +1,22 @@
 // =============================================================================
 // nikos.artcraft — panel body (plugin api 2)
 // =============================================================================
-// Table-style rows, one per app in versions.json:
+// Table-style rows, one per app in versions.json, grouped under a caption per
+// kind (APPLICATIONS / FLAKE-PINNED) so a new app lands in its section by itself:
 //   APP                 CURRENT     NEW         STATUS
+//   APPLICATIONS (2)
 //   PhotoCraft 1.0.0    1.0.0       1.1.0       [UPDATE]
 //   VectorCraft ...     ...         ...         ▓▓▓▓░░ 42% DOWNLOADING
+//   FLAKE-PINNED (1)
+//   mddog      1.5.0    1.6.0       UPDATE BY HAND
 //
 // Per-row UPDATE calls ServiceRoot.update(app); UPDATE ALL calls
 // ServiceRoot.updateAll(). Progress comes from progress.json (real download
 // percent, phase-based hash/rebuild), so the rows stay truthful even when the
 // bar restarts during the rebuild.
+// Rows with kind "flake" (pinned as a flake input, e.g. mddog) are check-only:
+// STATUS reads UPDATE BY HAND and is never a button — bumping them is a flake
+// edit + rebuild, not a download.
 // =============================================================================
 import QtQuick
 import QtQuick.Layouts
@@ -23,6 +30,10 @@ ColumnLayout {
     readonly property var progress: svc ? svc.progress : A.normalizeProgress({})
     readonly property var apps: svc ? svc.apps : []
     readonly property var outdated: svc ? svc.outdated : []
+    // Outdated rows artcraft-upgrade may bump (not the flake-pinned ones).
+    readonly property var upgradable: panel.outdated.filter(function(a) { return A.canUpgrade(a) })
+    // Rows grouped by kind, each under its caption (APPLICATIONS / FLAKE-PINNED).
+    readonly property var sections: A.sections(panel.apps)
     readonly property bool upgrading: progress.running === true
     readonly property bool checking: svc ? svc.checking : false
     readonly property int count: svc ? svc.count : 0
@@ -107,7 +118,7 @@ ColumnLayout {
         Label {
             text: panel.upgrading ? "UPGRADING"
                 : panel.count > 0 ? panel.count + (panel.count === 1 ? " UPDATE AVAILABLE" : " UPDATES AVAILABLE")
-                : "ALL APPS CURRENT"
+                : "EVERYTHING CURRENT"
             color: panel.upgrading ? panel.col("accent", "#00dce5")
                 : panel.count > 0 ? panel.col("warning", "#ffcc66")
                 : panel.col("success", "#77dd99")
@@ -164,155 +175,188 @@ ColumnLayout {
         color: panel.alpha(panel.col("text", "#ddd"), 0.16)
     }
 
-    // ── rows ─────────────────────────────────────────────────────────────────
+    // ── rows, one section per kind ───────────────────────────────────────────
     Repeater {
-        model: panel.apps
+        model: panel.sections
 
         delegate: Column {
-            id: row
-            property var app: modelData
-            readonly property var pa: A.appProgress(panel.progress, row.app.app)
-            readonly property string st: A.rowState(row.app, panel.progress)
+            id: section
+            readonly property var sec: modelData
 
+            // Breathing room between sections; the first follows the header rule.
+            Layout.topMargin: index > 0 ? 10 : 0
             Layout.fillWidth: true
             spacing: 8
 
-            RowLayout {
-                width: parent.width
-                spacing: 10
+            Label {
+                text: section.sec.title + " (" + section.sec.apps.length + ")"
+                font.letterSpacing: 2
+            }
 
-                Column {
-                    Layout.preferredWidth: 210
-                    spacing: 2
+            Repeater {
+                model: section.sec.apps
 
-                    Text {
-                        width: parent.width
-                        text: row.app.displayName || row.app.app
-                        elide: Text.ElideRight
-                        font.family: panel.fontFamily()
-                        font.pixelSize: panel.px(11)
-                        font.bold: true
-                        color: panel.col("text", "#ddd")
-                    }
-                    Text {
-                        width: parent.width
-                        text: row.app.repo || ""
-                        elide: Text.ElideRight
-                        font.family: panel.fontFamily()
-                        font.pixelSize: panel.px(8)
-                        color: panel.col("textDim", "#888")
-                    }
-                }
+                delegate: Column {
+                    id: row
+                    property var app: modelData
+                    readonly property var pa: A.appProgress(panel.progress, row.app.app)
+                    readonly property string st: A.rowState(row.app, panel.progress)
 
-                Text {
-                    Layout.preferredWidth: 92
-                    text: A.versionLabel(row.app.installed)
-                    elide: Text.ElideRight
-                    font.family: panel.fontFamily()
-                    font.pixelSize: panel.px(10)
-                    color: panel.col("textDim", "#aaa")
-                }
-
-                Text {
-                    Layout.preferredWidth: 92
-                    text: A.versionLabel(row.app.latest)
-                    elide: Text.ElideRight
-                    font.family: panel.fontFamily()
-                    font.pixelSize: panel.px(10)
-                    color: row.st === "update" || row.st === "download"
-                        ? panel.col("accent", "#00dce5")
-                        : panel.col("text", "#ddd")
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                    implicitHeight: 30
+                    // The parent is a plain Column, where Layout.* is inert: stretch
+                    // by hand (the section above is stretched by the panel layout).
+                    width: parent.width
+                    spacing: 8
 
                     RowLayout {
-                        anchors.fill: parent
-                        spacing: 8
+                        width: parent.width
+                        spacing: 10
 
-                        Label {
-                            visible: row.st === "current"
-                            text: "CURRENT"
-                            color: panel.col("success", "#77dd99")
-                            font.letterSpacing: 1.5
-                        }
-                        Label {
-                            visible: row.st === "waiting"
-                            text: "WAITING FOR ASSET"
-                            color: panel.col("warning", "#ffcc66")
-                            font.letterSpacing: 1.5
-                        }
-                        Label {
-                            visible: row.st === "unknown"
-                            text: "—"
-                            color: panel.col("textDim", "#888")
-                        }
-                        Label {
-                            visible: row.st === "done"
-                            text: "DONE"
-                            color: panel.col("success", "#77dd99")
-                            font.bold: true
-                            font.letterSpacing: 1.5
+                        Column {
+                            Layout.preferredWidth: 210
+                            spacing: 2
+
+                            Text {
+                                width: parent.width
+                                text: row.app.displayName || row.app.app
+                                elide: Text.ElideRight
+                                font.family: panel.fontFamily()
+                                font.pixelSize: panel.px(11)
+                                font.bold: true
+                                color: panel.col("text", "#ddd")
+                            }
+                            Text {
+                                width: parent.width
+                                text: row.app.repo || ""
+                                elide: Text.ElideRight
+                                font.family: panel.fontFamily()
+                                font.pixelSize: panel.px(8)
+                                color: panel.col("textDim", "#888")
+                            }
                         }
 
-                        ActionButton {
-                            visible: row.st === "update"
-                            text: "UPDATE"
-                            enabled: !panel.upgrading
-                            onClicked: if (panel.svc) panel.svc.update(row.app.app)
+                        Text {
+                            Layout.preferredWidth: 92
+                            text: A.versionLabel(row.app.installed)
+                            elide: Text.ElideRight
+                            font.family: panel.fontFamily()
+                            font.pixelSize: panel.px(10)
+                            color: panel.col("textDim", "#aaa")
                         }
 
-                        ActionButton {
-                            visible: row.st === "retry" || row.st === "error"
-                            text: "RETRY"
-                            enabled: !panel.upgrading
-                            onClicked: if (panel.svc) panel.svc.update(row.app.app)
+                        Text {
+                            Layout.preferredWidth: 92
+                            text: A.versionLabel(row.app.latest)
+                            elide: Text.ElideRight
+                            font.family: panel.fontFamily()
+                            font.pixelSize: panel.px(10)
+                            color: row.st === "update" || row.st === "manual" || row.st === "download"
+                                ? panel.col("accent", "#00dce5")
+                                : panel.col("text", "#ddd")
                         }
 
-                        RowLayout {
-                            visible: row.st === "download" || row.st === "hash"
-                                || row.st === "pin" || row.st === "switch"
-                                || row.st === "check"
+                        Item {
                             Layout.fillWidth: true
-                            spacing: 8
+                            implicitHeight: 30
 
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 6
-                                radius: 3
-                                color: panel.alpha(panel.col("text", "#ddd"), 0.12)
+                            RowLayout {
+                                anchors.fill: parent
+                                spacing: 8
 
-                                Rectangle {
-                                    width: parent.width * (row.pa ? row.pa.percent : 0) / 100
-                                    height: parent.height
-                                    radius: 3
-                                    color: panel.col("accent", "#00dce5")
-                                    Behavior on width {
-                                        NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+                                Label {
+                                    visible: row.st === "current"
+                                    text: "CURRENT"
+                                    color: panel.col("success", "#77dd99")
+                                    font.letterSpacing: 1.5
+                                }
+                                Label {
+                                    visible: row.st === "waiting"
+                                    text: "WAITING FOR ASSET"
+                                    color: panel.col("warning", "#ffcc66")
+                                    font.letterSpacing: 1.5
+                                }
+                                Label {
+                                    visible: row.st === "unknown"
+                                    text: "—"
+                                    color: panel.col("textDim", "#888")
+                                }
+                                Label {
+                                    visible: row.st === "done"
+                                    text: "DONE"
+                                    color: panel.col("success", "#77dd99")
+                                    font.bold: true
+                                    font.letterSpacing: 1.5
+                                }
+                                Label {
+                                    visible: row.st === "manual"
+                                    text: "UPDATE BY HAND"
+                                    color: panel.col("warning", "#ffcc66")
+                                    font.letterSpacing: 1.5
+                                }
+                                Label {
+                                    visible: row.st === "error" && !A.canUpgrade(row.app)
+                                    text: "CHECK FAILED"
+                                    color: panel.col("error", "#ff4d4d")
+                                    font.letterSpacing: 1.5
+                                }
+
+                                ActionButton {
+                                    visible: row.st === "update"
+                                    text: "UPDATE"
+                                    enabled: !panel.upgrading
+                                    onClicked: if (panel.svc) panel.svc.update(row.app.app)
+                                }
+
+                                ActionButton {
+                                    visible: (row.st === "retry" || row.st === "error") && A.canUpgrade(row.app)
+                                    text: "RETRY"
+                                    enabled: !panel.upgrading
+                                    onClicked: if (panel.svc) panel.svc.update(row.app.app)
+                                }
+
+                                RowLayout {
+                                    visible: row.st === "download" || row.st === "hash"
+                                        || row.st === "pin" || row.st === "switch"
+                                        || row.st === "check"
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        height: 6
+                                        radius: 3
+                                        color: panel.alpha(panel.col("text", "#ddd"), 0.12)
+
+                                        Rectangle {
+                                            width: parent.width * (row.pa ? row.pa.percent : 0) / 100
+                                            height: parent.height
+                                            radius: 3
+                                            color: panel.col("accent", "#00dce5")
+                                            Behavior on width {
+                                                NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+                                            }
+                                        }
+                                    }
+
+                                    Label {
+                                        text: row.pa ? A.formatPercent(row.pa.percent) : "0%"
+                                        color: panel.col("accent", "#00dce5")
+                                    }
+                                    Label {
+                                        text: A.phaseLabel(row.pa ? row.pa.phase : "")
+                                        color: panel.col("textDim", "#888")
+                                        font.letterSpacing: 1
                                     }
                                 }
                             }
-
-                            Label {
-                                text: row.pa ? A.formatPercent(row.pa.percent) : "0%"
-                                color: panel.col("accent", "#00dce5")
-                            }
-                            Label {
-                                text: A.phaseLabel(row.pa ? row.pa.phase : "")
-                                color: panel.col("textDim", "#888")
-                                font.letterSpacing: 1
-                            }
                         }
                     }
-                }
-            }
 
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: panel.alpha(panel.col("text", "#ddd"), 0.08)
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: panel.alpha(panel.col("text", "#ddd"), 0.08)
+                    }
+                }
             }
         }
     }
@@ -332,7 +376,8 @@ ColumnLayout {
             Layout.fillWidth: true
             text: panel.upgrading ? (panel.progress.message || "UPGRADING…")
                 : panel.errorText !== "" ? "LAST CHECK FAILED"
-                : panel.outdated.length > 0 ? "VERSIONS.JSON WILL BE BUMPED, THEN THE SYSTEM REBUILDS"
+                : panel.upgradable.length > 0 ? "VERSIONS.JSON WILL BE BUMPED, THEN THE SYSTEM REBUILDS"
+                : panel.outdated.length > 0 ? "FLAKE-PINNED: BUMP THE TAG IN FLAKE.NIX, THEN OMNI-APPLY"
                 : "NOTHING TO DO"
             color: panel.errorText !== "" ? panel.col("error", "#ff4d4d")
                                           : panel.col("textDim", "#888")
@@ -347,7 +392,7 @@ ColumnLayout {
 
         ActionButton {
             text: "UPDATE ALL"
-            enabled: panel.outdated.length > 0 && !panel.upgrading
+            enabled: panel.upgradable.length > 0 && !panel.upgrading
             onClicked: if (panel.svc) panel.svc.updateAll()
         }
     }

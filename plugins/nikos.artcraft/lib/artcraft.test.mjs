@@ -1,10 +1,13 @@
 // artcraft.test.mjs — pure status/progress normalization + row state.
 import { strict as assert } from "node:assert"
 import {
+    normalizeApp,
     normalizeStatus,
     normalizeProgress,
     appProgress,
     rowState,
+    canUpgrade,
+    sections,
     phaseLabel,
     versionLabel,
     relativeTime,
@@ -93,6 +96,51 @@ ok("percent helpers clamp", () => {
     assert.equal(clampPct(105), 100)
     assert.equal(clampPct("42.6"), 43)
     assert.equal(formatPercent(42.6), "43%")
+})
+
+ok("normalizeApp keeps kind (appimage by default)", () => {
+    assert.equal(normalizeApp({ app: "photocraft" }).kind, "appimage")
+    assert.equal(normalizeApp({ app: "mddog", kind: "flake" }).kind, "flake")
+    assert.equal(normalizeStatus({ apps: [{ app: "mddog", kind: "flake" }] }).apps[0].kind, "flake")
+})
+
+ok("outdated flake rows are updated by hand, never by artcraft-upgrade", () => {
+    const flake = { app: "mddog", kind: "flake", state: "outdated" }
+    assert.equal(rowState(flake, {}), "manual")
+    assert.equal(rowState({ app: "mddog", kind: "flake", state: "current" }, {}), "current")
+    assert.equal(rowState({ app: "mddog", kind: "flake", state: "error" }, {}), "error")
+    assert.equal(rowState({ app: "photocraft", state: "outdated" }, {}), "update")
+    assert.equal(canUpgrade(flake), false)
+    assert.equal(canUpgrade({ app: "photocraft", state: "outdated" }), true)
+})
+
+ok("sections group rows by kind in a fixed order, empty kinds left out", () => {
+    const apps = [
+        { app: "photocraft" },
+        { app: "mddog", kind: "flake" },
+        { app: "vectorcraft" }
+    ];
+    const s = sections(apps);
+    assert.deepEqual(s.map(x => x.title), ["APPLICATIONS", "FLAKE-PINNED"]);
+    assert.deepEqual(s.map(x => x.kind), ["appimage", "flake"]);
+    assert.deepEqual(s[0].apps.map(x => x.app), ["photocraft", "vectorcraft"]);
+    assert.deepEqual(s[1].apps.map(x => x.app), ["mddog"]);
+    assert.deepEqual(sections([]), []);
+    assert.deepEqual(sections(null), []);
+    assert.deepEqual(sections([{ app: "mddog", kind: "flake" }]).map(x => x.title), ["FLAKE-PINNED"]);
+    // A kind nobody has titled yet still gets its own section, after the known ones.
+    const extra = sections([
+        { app: "zeta", kind: "zeta" },
+        { app: "alpha", kind: "alpha" },
+        { app: "mddog", kind: "flake" }
+    ]);
+    assert.deepEqual(extra.map(x => x.title), ["FLAKE-PINNED", "ALPHA", "ZETA"]);
+    // A kind spelled like an Object member is still just a kind.
+    const odd = sections([{ app: "x", kind: "constructor" }, { app: "y", kind: "__proto__" }]);
+    assert.deepEqual(odd.map(x => x.title), ["__PROTO__", "CONSTRUCTOR"]);
+    // normalizeApp is idempotent: the panel feeds it rows it already normalized.
+    const once = normalizeApp({ app: "mddog", kind: "flake", state: "outdated" });
+    assert.deepEqual(normalizeApp(once), once);
 })
 
 console.log(`artcraft.test: ${n} passed`)
