@@ -45,3 +45,32 @@ export function parseWifiEnrich(out) {
     }
     return bySsid
 }
+
+// =============================================================================
+// /proc/net/route — the kernel's IPv4 main table (pure, node-testable)
+// =============================================================================
+// Columns (tab-separated): Iface Destination Gateway Flags RefCnt Use Metric
+// Mask MTU Window IRTT. Destination, Gateway, Flags and Mask are hex; Metric
+// is plain decimal (the kernel prints fib_priority with %u — `ip route`'s
+// "metric 100" shows as 100, not 64). A default route has Destination
+// 00000000; with several, the lowest Metric is the one traffic leaves
+// through — the ordering NetworkManager itself installs (ethernet 100, wifi
+// 600). Equal metrics keep the first row. A link with no default route (a
+// never-default profile) simply has no such row.
+// "" when the table holds no default route.
+export function defaultRouteIface(procText) {
+    var lines = String(procText).split("\n")
+    var best = ""
+    var bestMetric = -1
+    for (var i = 0; i < lines.length; i++) {
+        var f = lines[i].trim().split(/\s+/)
+        if (f.length < 8 || f[1] !== "00000000") continue
+        var metric = parseInt(f[6], 10)
+        if (isNaN(metric)) continue
+        if (best === "" || metric < bestMetric) {
+            best = f[0]
+            bestMetric = metric
+        }
+    }
+    return best
+}

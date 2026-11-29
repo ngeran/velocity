@@ -2,7 +2,7 @@
 // Encodes the EXACT pre-extraction behavior of _absorbEnrich, including the
 // hostile inputs that motivated the extraction (colons in SSIDs/BSSIDs).
 import { strict as assert } from "node:assert"
-import { splitTerseLine, bandFromFreq, parseWifiEnrich } from "./netparse.mjs"
+import { splitTerseLine, bandFromFreq, parseWifiEnrich, defaultRouteIface } from "./netparse.mjs"
 
 let n = 0
 function ok(name, fn) { fn(); n++; console.log("  ok " + name) }
@@ -49,6 +49,50 @@ ok("unparseable freq reads as 0 / no band", () => {
     assert.equal(m.x.freq, 0)
     assert.equal(m.x.band, "")
     assert.equal(m.x.chan, "1")
+})
+
+// ── defaultRouteIface() — /proc/net/route ─────────────────────────────────
+// Real table shape (captured 2026-11-29): header + tab-separated rows.
+const ROUTE_HEADER = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
+function routeRow(iface, dest, gateway, flags, metric, mask) {
+    return [iface, dest, gateway, flags, "0", "0", String(metric), mask, "0", "0", "0"].join("\t") + "\n"
+}
+const DEFAULT_ROUTE = (iface, metric) => routeRow(iface, "00000000", "0100000A", "0003", metric, "00000000")
+
+ok("route: no table / header only -> no default route", () => {
+    assert.equal(defaultRouteIface(""), "")
+    assert.equal(defaultRouteIface(ROUTE_HEADER), "")
+})
+
+ok("route: one default route -> its iface", () => {
+    assert.equal(defaultRouteIface(ROUTE_HEADER + DEFAULT_ROUTE("enp9s0", 100)), "enp9s0")
+})
+
+ok("route: lowest metric wins even with wifi listed first", () => {
+    assert.equal(defaultRouteIface(ROUTE_HEADER + DEFAULT_ROUTE("wlp10s0", 600) + DEFAULT_ROUTE("enp9s0", 100)), "enp9s0")
+})
+
+ok("route: wifi wins when its metric is the lower one", () => {
+    assert.equal(defaultRouteIface(ROUTE_HEADER + DEFAULT_ROUTE("enp9s0", 700) + DEFAULT_ROUTE("wlp10s0", 600)), "wlp10s0")
+})
+
+ok("route: equal metrics keep the first row", () => {
+    assert.equal(defaultRouteIface(ROUTE_HEADER + DEFAULT_ROUTE("enp9s0", 100) + DEFAULT_ROUTE("wlp10s0", 100)), "enp9s0")
+    assert.equal(defaultRouteIface(ROUTE_HEADER + DEFAULT_ROUTE("wlp10s0", 100) + DEFAULT_ROUTE("enp9s0", 100)), "wlp10s0")
+})
+
+ok("route: subnet and bridge rows are not default routes", () => {
+    const table = ROUTE_HEADER
+        + routeRow("enp9s0", "0000000A", "00000000", "0001", 100, "00FFFFFF")
+        + routeRow("docker0", "000011AC", "00000000", "0001", 0, "0000FFFF")
+        + routeRow("virbr0", "007AA8C0", "00000000", "0001", 0, "00FFFFFF")
+    assert.equal(defaultRouteIface(table), "")
+})
+
+ok("route: garbage, null and CRLF tolerated", () => {
+    assert.equal(defaultRouteIface("garbage\nno fields"), "")
+    assert.equal(defaultRouteIface(null), "")
+    assert.equal(defaultRouteIface(ROUTE_HEADER + DEFAULT_ROUTE("enp9s0", 100).replace("\n", "\r\n")), "enp9s0")
 })
 
 console.log("netparse: " + n + " assertions passed")

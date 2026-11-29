@@ -116,3 +116,30 @@ export function failLabel(reasonName) {
         default:                        return "Connection failed"
     }
 }
+
+// =============================================================================
+// ACTIVE LINK — which connected device the bar reports on
+// =============================================================================
+// `egress` is the interface owning the default route (netparse
+// .defaultRouteIface): traffic leaves through it, so it wins whenever it is
+// one of the connected managed Wifi/Wired links. Otherwise — the route
+// belongs to a tunnel/VPN, the table is IPv6-only or has not been read yet —
+// wired is preferred over wifi, NetworkManager's own ordering. A link with
+// no default route (a never-default gadget NIC) therefore never shadows the
+// link in use, and a single-link machine keeps reporting that link.
+// `deviceType` is the Quickshell DeviceType enum object.
+export function pickActiveDevice(devices, egress, deviceType) {
+    var list = devices || []
+    var wired = null
+    var wifi = null
+    var match = null
+    for (var i = 0; i < list.length; i++) {
+        var d = list[i]
+        if (!d.nmManaged || !d.connected) continue
+        if (d.type === deviceType.Wifi) wifi = d
+        else if (d.type === deviceType.Wired) wired = d
+        else continue
+        if (d.name === egress) match = d
+    }
+    return match || wired || wifi
+}

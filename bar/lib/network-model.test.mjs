@@ -76,4 +76,23 @@ ok(M.formatRate(2048) === "2.0 KB/s", "formatRate re-exported from shared units.
 const src = await readFile(new URL("./network-model.mjs", import.meta.url), "utf8")
 ok(src.includes('"\\u{f0928}"'), "glyph literals use explicit escapes")
 
+// ── pickActiveDevice() — the link that carries traffic wins ───────────────
+const DEVTYPE = { Wifi: 1, Wired: 2 }   // DeviceType as the QML enum object
+const mk = (name, type, connected = true, nmManaged = true) =>
+    ({ name: name, type: type, connected: connected, nmManaged: nmManaged })
+const wiredDev = mk("enp9s0", DEVTYPE.Wired)
+const wifiDev = mk("wlp10s0", DEVTYPE.Wifi)
+
+ok(M.pickActiveDevice([wiredDev, wifiDev], "enp9s0", DEVTYPE) === wiredDev, "both up, wired owns the default route -> wired")
+ok(M.pickActiveDevice([wiredDev, wifiDev], "wlp10s0", DEVTYPE) === wifiDev, "both up, wifi owns the default route -> wifi")
+ok(M.pickActiveDevice([wifiDev], "", DEVTYPE) === wifiDev, "wifi-only machine -> wifi (unchanged)")
+ok(M.pickActiveDevice([wiredDev], "", DEVTYPE) === wiredDev, "wired-only machine -> wired (unchanged)")
+ok(M.pickActiveDevice([wiredDev, wifiDev], "wg0", DEVTYPE) === wiredDev, "both up, a tunnel owns the default route -> wired (NM order)")
+ok(M.pickActiveDevice([mk("usb0", DEVTYPE.Wired), wifiDev], "wlp10s0", DEVTYPE) === wifiDev, "never-default gadget NIC never shadows the link in use")
+ok(M.pickActiveDevice([mk("enp9s0", DEVTYPE.Wired, false), wifiDev], "enp9s0", DEVTYPE) === wifiDev, "stale egress naming a disconnected link -> fallback")
+ok(M.pickActiveDevice([mk("enp9s0", DEVTYPE.Wired, true, false), wifiDev], "enp9s0", DEVTYPE) === wifiDev, "unmanaged link is never active")
+ok(M.pickActiveDevice([mk("wg0", 0), wiredDev], "wg0", DEVTYPE) === wiredDev, "non-link device types are skipped")
+ok(M.pickActiveDevice([], "enp9s0", DEVTYPE) === null, "no devices -> null")
+ok(M.pickActiveDevice(null, "", DEVTYPE) === null, "null device list -> null")
+
 console.log("network-model.test: " + n + " asserts")

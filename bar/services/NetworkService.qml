@@ -1,4 +1,6 @@
-/** Version: 29 — native Quickshell.Networking for STATE (zero forks);
+/** Version: 30 — native Quickshell.Networking for STATE (zero forks) plus
+ ** the kernel's route table for the active link (/proc/net/route: the
+ ** lowest-metric default route is the link that carries traffic);
  ** nmcli only for ACTIONS (connect/disconnect/rescan/DNS/QR — stdin-carried
  ** PSK, error taxonomy); popup diagnostics as popup-gated one-shot probes.
  ** P2.2: this is the ONE network service — the settings dashboard's wifi
@@ -33,18 +35,91 @@ Item {
 
     property bool hasNetwork: Networking.backend === NetworkBackendType.NetworkManager
 
-    // The connected managed device the bar reports on; wifi wins over wired.
-    readonly property var activeDev: {
+    // ── EGRESS — the link that carries traffic (zero forks) ────────────────
+    // /proc/net/route is the kernel's IPv4 table: among the default rows the
+    // lowest Metric is where traffic leaves — NetworkManager's own ordering
+    // (ethernet 100 < wifi 600). Re-read after every link flip, registry
+    // change, popup open and refresh; FileView textChanged fires only on a
+    // real change, so an unchanged table costs nothing downstream.
+    property string egressIface: ""
+    FileView {
+        id: routeFile
+        path: "/proc/net/route"
+        watchChanges: false
+        printErrors: false
+        onTextChanged: root._absorbRoute()
+    }
+    // NetworkManager reports a device `connected` BEFORE its default route is
+    // in the kernel (measured here: 30 s on wifi) — one settle re-read is not
+    // enough. Poll briefly after every hint, then stop: each tick is one async
+    // read of a sub-KB procfs file.
+    Timer {
+        id: egressPoll
+        interval: 2000
+        repeat: true
+        property int ticks: 0
+        onTriggered: {
+            routeFile.reload()
+            egressPoll.ticks = egressPoll.ticks + 1
+            if (egressPoll.ticks >= 25) egressPoll.stop()     // ≈ 50 s window
+        }
+    }
+    // While two links are up the route can move with no link flip at all
+    // (metric edit, reapply, a late route past the window) — one slow read
+    // keeps the choice honest; a single link has nothing to choose.
+    Timer {
+        id: egressAmbient
+        interval: 10000
+        repeat: true
+        running: root.multiLink
+        onTriggered: routeFile.reload()
+    }
+    // Connected managed links as ONE string, so the change signal fires on a
+    // real flip only. The devices model notifies on LIST changes, never on
+    // state flips — this binding reads each device's flags, so it does.
+    readonly property string linkSet: {
         const devs = Networking.devices.values || []
-        let wired = null
+        let s = ""
         for (let i = 0; i < devs.length; i++) {
             const d = devs[i]
-            if (!d.nmManaged || !d.connected) continue
-            if (d.type === DeviceType.Wifi) return d
-            if (d.type === DeviceType.Wired) wired = d
+            if (d.nmManaged && d.connected &&
+                (d.type === DeviceType.Wifi || d.type === DeviceType.Wired)) s += d.name + " "
         }
-        return wired
+        return s
     }
+    readonly property bool multiLink: linkSet.trim().indexOf(" ") !== -1
+    onLinkSetChanged: {
+        console.log("[NetworkService] links [" + linkSet.trim() + "]")
+        root._syncEgress()
+    }
+
+    function _syncEgress() {
+        routeFile.reload()
+        egressPoll.ticks = 0
+        egressPoll.restart()
+    }
+    function _absorbRoute() {
+        const next = Netparse.defaultRouteIface(routeFile.text())
+        const moved = next !== root.egressIface
+        root.egressIface = next
+        console.log("[NetworkService] egress " + (root.egressIface || "none") +
+            " links [" + root.linkSet.trim() + "] -> type=" + root.connectionType +
+            " iface=" + root.iface)
+        // A route move swaps the device under the popup's detail rows —
+        // resample them so the LINK rows never mix the two links.
+        if (moved && root.popupOpen && root.isConnected) {
+            root._sampleCounters()
+            root._sampleLink()
+        }
+    }
+
+    // The connected managed device the bar reports on: the one owning the
+    // default route, else wired before wifi (network-model.pickActiveDevice).
+    readonly property var activeDev: Model.pickActiveDevice(
+        Networking.devices.values || [], root.egressIface, DeviceType)
+    // A link flip can swap the active device without any model signal —
+    // keep the card on it.
+    onActiveDevChanged: root._syncNativeStatus()
 
     // The connected network on that device (its name is the SSID for wifi).
     readonly property var activeNet: {
@@ -369,6 +444,7 @@ Item {
     onIsConnectedChanged: if (!isConnected) { root._lastSsid = ""; root._reset() }
 
     Component.onCompleted: {
+        _syncEgress()      // async — lands in routeFile.onTextChanged
         _syncNativeStatus()
         console.log(
             "[NetworkService] native: nm=" + hasNetwork +
@@ -382,6 +458,7 @@ Item {
     Connections {
         target: Networking.devices
         function onValuesChanged() {
+            root._syncEgress()
             root._syncNativeStatus()
             root._collectWifi()
             const devs = Networking.devices.values || []
@@ -580,7 +657,7 @@ Item {
     // -------------------------------------------------------------------------
     // SWEEP — 3s while the NETWORK section is on screen: native resync (zero
     // forks; catches per-device/network property drift between model signals)
-    // + the one gated IPv4 probe + AP enrichment.
+    // + the one gated IPv4 probe + AP enrichment + the route table re-read.
     // -------------------------------------------------------------------------
     Timer {
         interval: 3000
@@ -589,6 +666,7 @@ Item {
         triggeredOnStart: true
         onTriggered: {
             root._syncNativeStatus()
+            routeFile.reload()    // egress follows a route change with no link flip
             root._collectWifi()
             root._sampleLink()
             root._sampleEnrich()
@@ -748,6 +826,7 @@ Item {
 
     function refreshStatus() {
         root._syncNativeStatus()
+        routeFile.reload()    // egress follows a route change with no link flip
         root._collectWifi()
         root._sampleLink()
         root.detectDns()
@@ -815,7 +894,9 @@ Item {
     }
 
     function disconnectWifi() {
-        var iface = root.connectionStatus.iface
+        // DISCONNECT sits on a wifi row: target the wifi device, never the
+        // active link (which may be the wired one carrying traffic).
+        var iface = root.wifiDev ? root.wifiDev.name : root.connectionStatus.iface
         if (!iface || iface.length === 0) {
             console.log("[NetworkService] error: no active interface")
             return
@@ -955,6 +1036,7 @@ Item {
             return
         }
         // Fetch-on-open: no waiting for the next timer tick.
+        root._syncEgress()    // the link shown is the one carrying traffic now
         if (isConnected) getIP()
         if (isConnected) root._sampleCounters()
         root._sampleVpn()
