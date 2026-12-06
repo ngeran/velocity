@@ -11,9 +11,9 @@
 # the clipboard-history unit, the packaged velocity-lock, the generated
 # keybinds (velocity-binds.lua + keybinds.json) and the plugin seed. The bar
 # unit (quickshell-bar) is generated here too — with the wayland-socket
-# gate, so it starts correctly on hosts where the graphical session is not
-# systemd-managed (graphical-session.target never activates there; see the
-# unit comment). Host PAM for the lock lives in velocity.nixosModules.default.
+# gate, and without Install entries: its host starts it once the compositor's
+# environment is in the user manager (see barUnit). Host PAM for the lock
+# lives in velocity.nixosModules.default.
 #
 # Plugins from `plugins` are read-only system plugins (VELOCITY_PLUGIN_PATH).
 # Like every plugin they start disabled: `velocity-plugin enable <id>`.
@@ -162,12 +162,13 @@ let
   ];
 
   # ── The wayland gate (an ExecStart wrapper, not an ExecStartPre) ─────────────
-  # Ported from omni-nix home/quickshell.nix (qs-wait-wayland): on this host
-  # Hyprland runs outside systemd, graphical-session.target NEVER activates,
-  # and the WAYLAND_DISPLAY var reaches the user manager only after
-  # environment.lua imports it. Binding units to graphical-session.target
-  # meant they never started; starting them at default.target meant Qt fell
-  # back to xcb and crash-looped (18 core dumps across boots).
+  # Ported from omni-nix home/quickshell.nix (qs-wait-wayland): Hyprland runs
+  # outside systemd here (greetd launches it), and the WAYLAND_DISPLAY var
+  # reaches the user manager only once Hyprland is up and imports it. Back
+  # when graphical-session.target never activated (Hyprland 0.57 starts it
+  # natively now), binding units to that target meant they never started;
+  # starting them at default.target meant Qt fell back to xcb and
+  # crash-looped (18 core dumps across boots).
   #
   # It WRAPS ExecStart because an ExecStartPre cannot observe the later env
   # import: systemd freezes a unit's environment at start, so a pre-start
@@ -175,6 +176,8 @@ let
   # (2026-11-05: bar + cliphist missing for ~64s after login). The wrapper
   # discovers the socket itself, exports the display to the child, and
   # execs immediately — no restart, no dead minute.
+  # That same freeze is why the bar has no Install entries: the gate can find
+  # a socket on disk, but not a value that exists only in the manager's env.
   waylandGate = pkgs.writeShellApplication {
     name = "velocity-wait-wayland";
     runtimeInputs = [ pkgs.coreutils ];   # seq, sleep, id
@@ -254,13 +257,20 @@ let
   ];
 
   # extraService: attrset merged into Service — unit resource caps (T6.1)
-  # ride here instead of growing the positional list forever.
+  # ride here instead of growing the positional list forever. The template's
+  # install is default.target (start with the user manager): right for units
+  # that need nothing from a running compositor. A unit that needs something
+  # the compositor publishes AFTER the user manager started must override it
+  # — see barUnit.
   mkVelocityUnit = name: preStarts: exec: extraEnv: extraService: {
     Unit = {
       Description = "Velocity ${name}";
-      # Stop-propagation ONLY — never bind startup to this target: hosts
-      # without a systemd-managed graphical session (this one) never activate
-      # it and the unit would never start. Startup = default.target + gate.
+      # Stop-propagation ONLY — never bind startup to this target. Hyprland
+      # starts it natively, but concurrently with its own environment import
+      # (two separate spawns in CCompositor::startCompositor), so a unit
+      # bound here can be forked before HYPRLAND_INSTANCE_SIGNATURE exists in
+      # the manager. It still stops with the session: Hyprland stops the
+      # target on exit.
       PartOf = [ "graphical-session.target" ];
       # P8.6 crash safety: a crash-loop must stop hammering the session —
       # 5 starts inside a minute (RestartSec=3 makes that ~15s of loop) and
@@ -287,7 +297,7 @@ let
   # importer's depth (the import-split law: two specifiers for one directory
   # = two singleton instances). Named resolution needs the config root on the
   # engine's import path.
-  barUnit = mkVelocityUnit "bar (Quickshell)"
+  barUnit = (mkVelocityUnit "bar (Quickshell)"
     (lib.optional (cfg.enabledPlugins != [ ])
       "${seedPlugins}/bin/velocity-seed-plugins")
     "${waylandGate}/bin/velocity-wait-wayland ${cfg.quickshellPackage}/bin/quickshell -c bar"
@@ -303,7 +313,22 @@ let
       MemoryMax = "2G";
       CPUWeight = 50;
       Nice = 5;
-    };
+    }) // {
+    # NO Install entries, on purpose (2026-12-06). The bar is the one unit
+    # here that needs what Hyprland publishes at launch — above all
+    # HYPRLAND_INSTANCE_SIGNATURE, which it mints on start and writes over a
+    # preset value — and systemd snapshots a unit's environment when the unit
+    # starts. At default.target the bar forked ~2s before that import on
+    # every login: no signature, so every hyprctl / socket2 call failed until
+    # a manual restart (workspace dots stuck, 2026-11-29 → 12-06). The only
+    # start path with a real ordering guarantee is the compositor's
+    # post-import hook — on this host environment.lua's single chain
+    # `systemctl --user import-environment … && systemctl --user start
+    # quickshell-bar hypridle` (the contract omni-nix home/hypridle.nix
+    # documents). A host that wants the bar at default.target anyway re-adds
+    # Install.WantedBy from its own config.
+    Install = { };
+  };
 
   cliphistUnit = mkVelocityUnit "clipboard history (cliphist)"
     [ ]
@@ -527,9 +552,12 @@ in
       default = true;
       description = ''
         Generate the systemd user units (quickshell-bar + velocity-cliphist;
-        the dashboard is hosted in the bar process since P2.1). Units carry a
-        wayland-socket gate, so they are safe to bind to default.target on
-        hosts whose graphical session is not systemd-managed.
+        the dashboard is hosted in the bar process since P2.1). Both carry a
+        wayland-socket gate. velocity-cliphist is installed at
+        default.target; quickshell-bar has no Install entries and must be
+        started by the compositor's post-import hook (on Hyprland: after
+        HYPRLAND_INSTANCE_SIGNATURE is imported — it mints that value at
+        launch and overwrites a preset one).
       '';
     };
   };

@@ -92,6 +92,24 @@
                 generatedFiles = builtins.attrNames evaluated.xdg.configFile;
                 nPackages = builtins.length evaluated.home.packages;
                 bindCount = builtins.length (builtins.fromJSON evaluated.xdg.configFile."velocity/keybinds.json".text).binds;
+                # Start-path contract (2026-12-06): the bar carries no Install
+                # entries (its one start path is the compositor's post-import
+                # hook — see barUnit in hm-module.nix), cliphist stays at
+                # default.target. Either regressing throws at eval, which
+                # fails this check.
+                startPath =
+                  let
+                    services = evaluated.systemd.user.services;
+                    barInstall = services.quickshell-bar.Install or { };
+                    cliphistWantedBy = services.velocity-cliphist.Install.WantedBy or [ ];
+                  in
+                    if !(services ? "quickshell-bar") then
+                      throw "programs.velocity: the quickshell-bar unit is missing — the start-path contract cannot be checked"
+                    else if barInstall != { } then
+                      throw "programs.velocity: quickshell-bar must carry no Install entries — found ${builtins.toJSON barInstall}; default.target forks it before Hyprland publishes HYPRLAND_INSTANCE_SIGNATURE"
+                    else if cliphistWantedBy != [ "default.target" ] then
+                      throw "programs.velocity: velocity-cliphist must stay at default.target — found WantedBy=${builtins.toJSON cliphistWantedBy}"
+                    else "ok";
               };
             }
             "touch $out";
