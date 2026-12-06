@@ -7,6 +7,9 @@
 //
 // PROPERTIES
 //   activeWorkspace: int — Current active workspace ID (1-based)
+//   hyprlandReachable: bool — false when this process has no
+//     HYPRLAND_INSTANCE_SIGNATURE: nothing is monitored and switchTo() is a
+//     no-op (see REACHABILITY below)
 //
 // METHODS
 //   switchTo(id: int) — Switch to workspace by ID
@@ -20,6 +23,20 @@
 //     socketEvent(line) so other services subscribe instead of opening their
 //     own nc consumer (a keyboard service held a second stream before).
 //
+// REACHABILITY
+//   Everything here (hyprctl, the socket2 path) needs
+//   HYPRLAND_INSTANCE_SIGNATURE, which Hyprland mints at launch and exports
+//   to the session. A systemd unit's environment is frozen when the unit
+//   starts, so a bar started BEFORE that export can never reach Hyprland.
+//   That happened on every login from 2026-11-29 to 2026-12-06: the watchdog
+//   retried a dead seed and socket up the 60 s rung, 446 identical log lines
+//   per boot, none of them an error, while the workspace dots sat on the
+//   default. So the flag is read once and the failure is logged ONCE as an
+//   error that names the remedy; no seed, socket or watchdog is started,
+//   because a retry cannot succeed — the variable cannot appear in a running
+//   process. The permanent fix is the unit's start order (barUnit in
+// nix/hm-module.nix); this is the loud failure for any other start path.
+//
 // NOTE: switchTo uses the Lua dispatcher `hl.dsp.focus({ workspace = N })` —
 // Hyprland 0.55+ with Lua config dropped the classic `dispatch workspace N`.
 // =============================================================================
@@ -27,6 +44,7 @@
 pragma Singleton
 
 import QtQuick
+import Quickshell
 import Quickshell.Io
 
 Item {
@@ -41,6 +59,14 @@ Item {
     // Output name of the focused monitor ("" until seeded) — summons and
     // hotkeys route to the plugin instance on this screen.
     property string focusedMonitor: ""
+
+    // Hyprland's per-launch instance signature, read once from this process's
+    // own environment ("" when it is not set there).
+    readonly property string instanceSignature: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || ""
+    // False when this process was started without the session environment.
+    // Nothing to talk to, so nothing is started — see REACHABILITY in the
+    // header.
+    readonly property bool hyprlandReachable: instanceSignature !== ""
 
     // Raw socket2 line, re-emitted for subscribers (plugins via ctx.events).
     signal socketEvent(string line)
@@ -77,7 +103,7 @@ Item {
         id: wsWatcher
         // sh -c so the shell expands the runtime/instance-signature env vars.
         command: ["sh", "-c", "nc -U \"$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock\""]
-        running: true
+        running: root.hyprlandReachable
         stdout: SplitParser {
             onRead: function(line) {
                 if (root._wsFailCount > 0 || wsWatchdog.interval !== 5000) {
@@ -116,11 +142,13 @@ Item {
     Timer {
         id: wsWatchdog
         interval: 5000
-        running: true
+        running: root.hyprlandReachable
         repeat: false
         onTriggered: {
             if (!wsWatcher.running && !seedProc.running) {
                 root._wsFailCount++
+                // Breaks the `running:` binding on purpose: reachability is
+                // fixed for the life of this process, so the value is the same.
                 wsWatcher.running = true
                 seedProc.running = true
             }
@@ -137,6 +165,12 @@ Item {
     BoundedProcess { id: switchProc }   // bounded: one-shot local IPC dispatch (P8.1)
 
     function switchTo(idx: int) {
+        if (!root.hyprlandReachable) {
+            // No dispatch can land, so no OSD either: it would promise a
+            // switch that never happens.
+            console.warn("[HyprlandService] not switching to", idx, "— Hyprland is unreachable (see the error logged at startup)")
+            return
+        }
         console.log("[HyprlandService] Switching to workspace:", idx)
         OsdService.showWorkspace(idx, "")   // feedback for bar-initiated switches
         // Hyprland 0.55+ Lua config dropped `hyprctl dispatch workspace N`
@@ -146,6 +180,11 @@ Item {
     }
 
     Component.onCompleted: {
+        if (!root.hyprlandReachable) {
+            // Logged once, as an error, and then left alone: see REACHABILITY.
+            console.error("[HyprlandService] HYPRLAND_INSTANCE_SIGNATURE is not set in this process — Hyprland is unreachable: the workspace dots, monitor routing and every hyprctl call of this bar are off. This process was started without Hyprland's session environment (a systemd unit's environment is frozen at start, so the unit ran before Hyprland's import). Restart it from the imported session: systemctl --user restart quickshell-bar")
+            return
+        }
         console.log("[HyprlandService] Service loaded")
         seedProc.running = true
     }

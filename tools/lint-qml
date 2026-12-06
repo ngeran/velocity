@@ -18,7 +18,9 @@
 #   wrong signal handler-> no matching signal found for handler "onX"
 #   unknown property    -> Could not find property "x"     (instantiation-fatal;
 #                          DISTINCT from the dynamic-access noise
-#                          "Member ... not found on type", which is ignored)
+#                          "Member ... not found on type", which is ignored;
+#                          one source-verified exception, margins.<side>, is
+#                          filtered out by is_margins_opaque_hit below)
 #   duplicate member    -> Duplicated method name / Duplicated signal name
 #
 # Types resolve against, in order: the qtdeclarative that ships qmllint (Qt's
@@ -98,6 +100,26 @@ fi
 # --- the findings that mean "this file will not load" ------------------------
 fatal='was not found\. Did you add all imports|no matching signal found for handler|Could not find property|is not a type\b|Duplicat(ed|e) (signal|method) name|Syntax error|Cannot assign to non-existent default property|Type .* is unavailable'
 
+# qmllint's one blind spot that reaches the fatal class: quickshell's window
+# qmldir declares `Margins` with no members, so every `margins.top:` binding
+# on a root PanelWindow reads as `Could not find property "top"` — although the
+# properties exist (core.qmltypes) and the file loads and renders. A hit is
+# dropped ONLY when the position it reports is exactly the <side> member of a
+# `margins.` binding in the source (the text before its column is `margins.`
+# and the text at its column is `<side>:`). Every other missing property stays
+# fatal: this checks the source, it does not weaken the regex.
+is_margins_opaque_hit() {
+  local root="$1"
+  local line="$2" re file lineno col side src
+  re='^([A-Za-z]+: )?(.+):([0-9]+):([0-9]+): Could not find property "(top|bottom|left|right)"'
+  [[ $line =~ $re ]] || return 1
+  file="${BASH_REMATCH[2]}" lineno="${BASH_REMATCH[3]}" col="${BASH_REMATCH[4]}" side="${BASH_REMATCH[5]}"
+  src="$(sed -n "${lineno}p" "$root/$file" 2>/dev/null)" || return 1
+  [[ -n $src ]] || return 1
+  (( col >= 1 )) || return 1
+  [[ "${src:0:col-1}" =~ ^[[:space:]]*margins\.$ && "${src:col-1}" =~ ^${side}[[:space:]]*: ]]
+}
+
 status=0
 roots=("$@")
 (( ${#roots[@]} )) || roots=(bar settings)
@@ -112,6 +134,12 @@ for root in "${roots[@]}"; do
   hits="$(
     ( cd "$root" && "$QMLLINT_BIN" "${imports[@]}" -I . "${files[@]#"$root"/}" 2>&1 || true ) |
       grep -E "$fatal" || true
+  )"
+  hits="$(
+    printf '%s\n' "$hits" |
+      while IFS= read -r hit; do
+        is_margins_opaque_hit "$root" "$hit" || printf '%s\n' "$hit"
+      done
   )"
   if [[ -n $hits ]]; then
     echo "lint-qml: $root: QML that cannot load:" >&2
