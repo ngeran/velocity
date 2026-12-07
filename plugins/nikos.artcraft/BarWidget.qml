@@ -19,7 +19,7 @@ Item {
     readonly property var svc: ctx ? ctx.service : null
     readonly property int count: svc ? svc.count : 0
     readonly property bool upgrading: svc ? svc.upgrading : false
-    readonly property bool failed: svc ? (svc.checkError !== "" || svc.progress.error !== "") : false
+    readonly property bool failed: svc ? svc.failureText !== "" : false
     readonly property bool hideWhenCurrent: ctx ? ctx.settings.get("hideWhenCurrent", false) : false
 
     visible: !hideWhenCurrent || count > 0 || upgrading || failed || panel.opened

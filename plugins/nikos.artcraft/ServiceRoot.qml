@@ -50,6 +50,10 @@ Item {
     property var progress: A.normalizeProgress({})
     property bool checking: false
     property string checkError: ""
+    // One failure signal for every output: a check error, or the last run's
+    // error only while it still describes a row (see A.errorText).
+    readonly property string failureText:
+        checkError !== "" ? checkError : A.errorText(status, progress)
     property int checkIntervalMs: 6 * 60 * 60 * 1000
 
     readonly property bool upgrading: progress.running === true
@@ -243,7 +247,11 @@ Item {
             root.progress = A.normalizeProgress({
                 running: false,
                 error: root.checkError,
-                message: root.checkError
+                message: root.checkError,
+                // Keep the rows update() seeded: a run that never started is a
+                // finished failure like any other, and A.errorText retires it
+                // once a check reports those apps current.
+                apps: root.progress.apps
             })
             root.publishActivity(root.progress)
         }

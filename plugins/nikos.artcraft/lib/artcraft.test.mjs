@@ -6,6 +6,7 @@ import {
     normalizeProgress,
     appProgress,
     rowState,
+    errorText,
     canUpgrade,
     sections,
     phaseLabel,
@@ -68,6 +69,30 @@ ok("rowState prefers live progress over status", () => {
     assert.equal(rowState({ app: "x", state: "current" }, {}), "current")
     assert.equal(rowState({ app: "x", state: "waiting" }, {}), "waiting")
     assert.equal(rowState({ app: "x", state: "error" }, {}), "error")
+    // A finished run does not override a newer "current" from status.json…
+    assert.equal(rowState({ app: "mddog", state: "current" },
+        { apps: { mddog: { phase: "error" } } }), "current")
+    // …but a live run always does.
+    assert.equal(rowState({ app: "mddog", state: "current" },
+        { running: true, apps: { mddog: { phase: "error" } } }), "retry")
+})
+
+ok("a finished failure stops showing once the apps it named read current", () => {
+    const failed = { error: "rebuild failed", apps: { mddog: { phase: "error" } } }
+    assert.equal(errorText({}, {}), "")
+    assert.equal(errorText({ apps: [{ app: "mddog", state: "outdated" }] }, failed), "rebuild failed")
+    assert.equal(errorText({ apps: [{ app: "mddog", state: "current" }] }, failed), "")
+    // A live run reports through its row, not the banner.
+    assert.equal(errorText({ apps: [{ app: "mddog", state: "outdated" }] },
+        { ...failed, running: true }), "")
+    // No status to judge against: stay loud.
+    assert.equal(errorText({}, failed), "rebuild failed")
+    // A run that named nothing (it never started) has nothing to retire it:
+    // it stays until the next run replaces the file.
+    assert.equal(errorText({ apps: [{ app: "mddog", state: "current" }] },
+        { error: "upgrade did not start", apps: {} }), "upgrade did not start")
+    // A named app status.json does not know is not evidence of a fix.
+    assert.equal(errorText({ apps: [{ app: "other", state: "current" }] }, failed), "rebuild failed")
 })
 
 ok("phaseLabel covers every wire phase", () => {

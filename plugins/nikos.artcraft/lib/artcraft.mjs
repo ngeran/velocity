@@ -139,7 +139,12 @@ function sections(apps) {
 function rowState(app, progress) {
     const a = normalizeApp(app);
     const p = appProgress(progress, a.app);
-    if (p && p.phase !== "pending") {
+    // A finished run's last phase is history once a newer check (or the manual
+    // bump a failure asked for) reports the app current — otherwise a single
+    // failed rebuild would keep the row red forever. While the run is live its
+    // phase always wins.
+    const live = normalizeProgress(progress).running === true;
+    if (p && p.phase !== "pending" && (live || a.state !== "current")) {
         if (p.phase === "done") return "done";
         if (p.phase === "error") return "retry";
         return p.phase;
@@ -149,6 +154,23 @@ function rowState(app, progress) {
     if (a.state === "waiting") return "waiting";
     if (a.state === "error") return "error";
     return "unknown";
+}
+
+// The failure worth showing right now: the last finished run's error while one
+// of the apps it touched is still not current. Once every one of them reads
+// current (the fix the error asked for landed and was re-checked), the error is
+// history and must stop tinting the pill and the panel.
+function errorText(status, progress) {
+    const p = normalizeProgress(progress);
+    if (p.error === "" || p.running) return "";
+    const rows = normalizeStatus(status).apps;
+    const names = Object.keys(p.apps);
+    if (rows.length === 0 || names.length === 0) return p.error;
+    const allCurrent = names.every(function(name) {
+        const row = rows.filter(function(a) { return a.app === name; })[0];
+        return row ? row.state === "current" : false;
+    });
+    return allCurrent ? "" : p.error;
 }
 
 function phaseLabel(phase) {
@@ -195,6 +217,7 @@ export {
     normalizeProgress,
     appProgress,
     rowState,
+    errorText,
     canUpgrade,
     sections,
     phaseLabel,

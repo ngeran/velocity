@@ -38,8 +38,7 @@ ColumnLayout {
     readonly property bool upgrading: progress.running === true
     readonly property bool checking: svc ? svc.checking : false
     readonly property int count: svc ? svc.count : 0
-    readonly property string errorText:
-        svc ? (svc.checkError || progress.error || "") : ""
+    readonly property string errorText: svc ? svc.failureText : ""
     readonly property double checkedAt: svc ? svc.status.checked : 0
     readonly property var colors: ctx && ctx.theme ? ctx.theme.colors : ({})
     readonly property var bar: ctx ? ctx.bar : null
