@@ -46,12 +46,17 @@ function clampPct(v) {
 function normalizeApp(raw) {
     const a = obj(raw);
     // kind: "appimage" (default): built from versions.json, UPDATE downloads it.
-    //       "flake": pinned as a flake input — check-only, bumped by hand.
+    //       "flake": pinned as a flake input (mddog), UPDATE rewrites its tag.
+    // updatable: whether artcraft-upgrade may act on the row. It comes from
+    // versions.json through artcraft-check and the script reads the same flag;
+    // a flake row without it (older status.json included) stays check-only.
+    const kind = str(a.kind || "appimage");
     return {
         app: str(a.app),
         displayName: str(a.displayName || a.app),
         repo: str(a.repo),
-        kind: str(a.kind || "appimage"),
+        kind: kind,
+        updatable: a.updatable === undefined ? kind !== "flake" : a.updatable === true,
         installed: str(a.installed),
         latest: str(a.latest),
         url: str(a.url),
@@ -101,10 +106,10 @@ function appProgress(progress, app) {
     return p.apps[str(app)] || null;
 }
 
-// Whether artcraft-upgrade can bump this row (it cannot: a flake pin).
+// Whether artcraft-upgrade can act on this row. The shell reads the same
+// `updatable` flag, so the button and the script can never disagree.
 function canUpgrade(app) {
-    const a = normalizeApp(app);
-    return a.kind !== "flake";
+    return normalizeApp(app).updatable;
 }
 
 // The panel lists the rows one section per kind, under a caption. The order is
@@ -139,7 +144,7 @@ function rowState(app, progress) {
         if (p.phase === "error") return "retry";
         return p.phase;
     }
-    if (a.state === "outdated") return a.kind === "flake" ? "manual" : "update";
+    if (a.state === "outdated") return a.updatable ? "update" : "manual";
     if (a.state === "current") return "current";
     if (a.state === "waiting") return "waiting";
     if (a.state === "error") return "error";

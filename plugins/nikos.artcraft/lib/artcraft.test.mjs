@@ -104,14 +104,21 @@ ok("normalizeApp keeps kind (appimage by default)", () => {
     assert.equal(normalizeStatus({ apps: [{ app: "mddog", kind: "flake" }] }).apps[0].kind, "flake")
 })
 
-ok("outdated flake rows are updated by hand, never by artcraft-upgrade", () => {
-    const flake = { app: "mddog", kind: "flake", state: "outdated" }
-    assert.equal(rowState(flake, {}), "manual")
-    assert.equal(rowState({ app: "mddog", kind: "flake", state: "current" }, {}), "current")
-    assert.equal(rowState({ app: "mddog", kind: "flake", state: "error" }, {}), "error")
+ok("a row is an update target only when it is marked updatable", () => {
+    // Older status.json / a flake pin with no update path: still UPDATE BY HAND.
+    const manualFlake = { app: "mddog", kind: "flake", state: "outdated" }
+    assert.equal(rowState(manualFlake, {}), "manual")
+    assert.equal(canUpgrade(manualFlake), false)
+    // versions.json marks mddog updatable -> artcraft-upgrade rewrites its tag.
+    const flake = { app: "mddog", kind: "flake", updatable: true, state: "outdated" }
+    assert.equal(rowState(flake, {}), "update")
+    assert.equal(canUpgrade(flake), true)
+    assert.equal(rowState({ app: "mddog", kind: "flake", updatable: true, state: "current" }, {}), "current")
+    assert.equal(rowState({ app: "mddog", kind: "flake", updatable: true, state: "error" }, {}), "error")
     assert.equal(rowState({ app: "photocraft", state: "outdated" }, {}), "update")
-    assert.equal(canUpgrade(flake), false)
     assert.equal(canUpgrade({ app: "photocraft", state: "outdated" }), true)
+    // The flag wins over the kind default in both directions.
+    assert.equal(canUpgrade({ app: "photocraft", updatable: false }), false)
 })
 
 ok("sections group rows by kind in a fixed order, empty kinds left out", () => {

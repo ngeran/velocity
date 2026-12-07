@@ -8,15 +8,16 @@
 //   PhotoCraft 1.0.0    1.0.0       1.1.0       [UPDATE]
 //   VectorCraft ...     ...         ...         ▓▓▓▓░░ 42% DOWNLOADING
 //   FLAKE-PINNED (1)
-//   mddog      1.5.0    1.6.0       UPDATE BY HAND
+//   mddog      1.5.0    1.6.0       [UPDATE]
 //
 // Per-row UPDATE calls ServiceRoot.update(app); UPDATE ALL calls
 // ServiceRoot.updateAll(). Progress comes from progress.json (real download
 // percent, phase-based hash/rebuild), so the rows stay truthful even when the
 // bar restarts during the rebuild.
-// Rows with kind "flake" (pinned as a flake input, e.g. mddog) are check-only:
-// STATUS reads UPDATE BY HAND and is never a button — bumping them is a flake
-// edit + rebuild, not a download.
+// Rows with kind "flake" (pinned as a flake input, e.g. mddog) are UPDATE
+// targets too when versions.json marks them `"updatable": true`: the script
+// rewrites the tag in flake.nix and re-locks it instead of downloading. A flake
+// row without the flag stays check-only (UPDATE BY HAND).
 // =============================================================================
 import QtQuick
 import QtQuick.Layouts
@@ -30,7 +31,7 @@ ColumnLayout {
     readonly property var progress: svc ? svc.progress : A.normalizeProgress({})
     readonly property var apps: svc ? svc.apps : []
     readonly property var outdated: svc ? svc.outdated : []
-    // Outdated rows artcraft-upgrade may bump (not the flake-pinned ones).
+    // Outdated rows artcraft-upgrade may act on (it reads the same flag).
     readonly property var upgradable: panel.outdated.filter(function(a) { return A.canUpgrade(a) })
     // Rows grouped by kind, each under its caption (APPLICATIONS / FLAKE-PINNED).
     readonly property var sections: A.sections(panel.apps)
@@ -376,8 +377,8 @@ ColumnLayout {
             Layout.fillWidth: true
             text: panel.upgrading ? (panel.progress.message || "UPGRADING…")
                 : panel.errorText !== "" ? "LAST CHECK FAILED"
-                : panel.upgradable.length > 0 ? "VERSIONS.JSON WILL BE BUMPED, THEN THE SYSTEM REBUILDS"
-                : panel.outdated.length > 0 ? "FLAKE-PINNED: BUMP THE TAG IN FLAKE.NIX, THEN OMNI-APPLY"
+                : panel.upgradable.length > 0 ? "PINS WILL BE BUMPED, THEN THE SYSTEM REBUILDS"
+                : panel.outdated.length > 0 ? "NOT UPDATABLE HERE: BUMP IT BY HAND, THEN OMNI-APPLY"
                 : "NOTHING TO DO"
             color: panel.errorText !== "" ? panel.col("error", "#ff4d4d")
                                           : panel.col("textDim", "#888")
