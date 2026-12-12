@@ -160,6 +160,7 @@ The clock's hidden full-string probe is the reference implementation.
 | `ctx.island` | `activity(spec)` → bool, `end(key)`: transient live activities (J0) — one visible bar-wide, shown as an island activity (floating Osd card on other styles). `spec = {key, icon, label, progress, accent, ttlMs, priority, focusedOnly}`; `ttlMs` required unless `progress` is present (10-min hard cap); `priority` ∈ `osd > recording > peek > progress > timer` (unknown → `timer`); same key = update in place (progress refresh); `end(key)` retracts. Keys are namespaced per plugin — see the "Live activities" section |
 | `ctx.events` | `onHyprEvent(line)`: the bar's Hyprland socket2 stream (don't open your own) |
 | `ctx.osd` | `showVolume(v, muted)`, `showMute(m)` |
+| `ctx.part(name)` | host-authored `Component` exposed by name (or `null`); mount via `Loader { sourceComponent: ctx.part("...") }` so it instantiates in the host's URL root and shares host singletons |
 | `ctx.summon(id, payloadJson)`, `ctx.hide(id)` | open/close another plugin |
 | `ctx.log(msg)` | `[<id>] msg` in the bar's journal |
 

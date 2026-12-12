@@ -1,10 +1,11 @@
 // =============================================================================
 // nikos.opencode — tabbed control center panel (plugin api 2)
 // =============================================================================
-// Three focused views:
+// Four focused views:
 //   0. USAGE  — sessions, steps, token totals, cache hit %, 7d activity, models
-//   1. MCP    — per-server call counts + live hot-reload switches (opencode.jsonc)
-//   2. SKILLS — <available_skills> token budget, usage counts, instant switches
+//   1. Z.AI   — Z.ai coding-plan quota windows, peak multiplier & key install
+//   2. MCP    — per-server call counts + live hot-reload switches (opencode.jsonc)
+//   3. SKILLS — <available_skills> token budget, usage counts, instant switches
 // =============================================================================
 import QtQuick
 import QtQuick.Layouts
@@ -15,6 +16,7 @@ ColumnLayout {
     id: panel
 
     property var ctx: null
+    property bool popupOpen: false
     readonly property var svc: ctx ? ctx.service : null
     readonly property var status: svc ? svc.status : OC.normalizeStatus({})
     readonly property var summary: status.summary
@@ -25,13 +27,27 @@ ColumnLayout {
     readonly property int days: svc ? svc.days : 7
     readonly property var colors: ctx && ctx.theme ? ctx.theme.colors : ({})
     readonly property var bar: ctx ? ctx.bar : null
+    readonly property var zaiPart: ctx && typeof ctx.part === "function" ? ctx.part("zai-usage") : null
 
     property int activeTab: 0
     property string skillFilter: "all"
     property double nowSec: Math.floor(new Date().getTime() / 1000)
+    // Latch once the Z.AI tab is opened so switching tabs keeps the host part
+    // warm instead of tearing it down and recreating it.
+    property bool _zaiLoaded: false
 
     readonly property var filteredSkills: OC.filterSkills(status.skills, skillFilter)
     readonly property var dailyBars: OC.dailyBars(usage.daily)
+
+    onPopupOpenChanged: {
+        if (popupOpen) panel.nowSec = Math.floor(new Date().getTime() / 1000)
+    }
+    onActiveTabChanged: {
+        if (activeTab === 1 && zaiPart !== null) _zaiLoaded = true
+    }
+    onZaiPartChanged: {
+        if (activeTab === 1 && zaiPart !== null) _zaiLoaded = true
+    }
 
     spacing: 10
 
@@ -51,7 +67,7 @@ ColumnLayout {
     Timer {
         interval: 30000
         repeat: true
-        running: true
+        running: panel.popupOpen
         onTriggered: panel.nowSec = Math.floor(new Date().getTime() / 1000)
     }
 
@@ -250,14 +266,20 @@ ColumnLayout {
             onClicked: panel.activeTab = 0
         }
         ChipButton {
-            text: "MCP (" + panel.summary.mcpEnabled + "/" + panel.summary.mcpTotal + ")"
+            visible: panel.zaiPart !== null
+            text: "Z.AI"
             selected: panel.activeTab === 1
             onClicked: panel.activeTab = 1
         }
         ChipButton {
-            text: "SKILLS (" + panel.summary.skillsActive + "/" + panel.summary.skillsTotal + ")"
+            text: "MCP (" + panel.summary.mcpEnabled + "/" + panel.summary.mcpTotal + ")"
             selected: panel.activeTab === 2
             onClicked: panel.activeTab = 2
+        }
+        ChipButton {
+            text: "SKILLS (" + panel.summary.skillsActive + "/" + panel.summary.skillsTotal + ")"
+            selected: panel.activeTab === 3
+            onClicked: panel.activeTab = 3
         }
 
         Item { Layout.fillWidth: true }
@@ -488,11 +510,43 @@ ColumnLayout {
     }
 
     // =========================================================================
-    // TAB 1: MCP SERVERS
+    // TAB 1: Z.AI QUOTA (host-authored part via ctx.part("zai-usage"))
     // =========================================================================
     ColumnLayout {
         Layout.fillWidth: true
         visible: panel.activeTab === 1
+        spacing: 8
+
+        Loader {
+            id: zaiLoader
+            Layout.fillWidth: true
+            active: panel._zaiLoaded && panel.zaiPart !== null
+            sourceComponent: panel.zaiPart
+            onLoaded: {
+                if (item && "active" in item) {
+                    item.active = Qt.binding(function() {
+                        return panel.popupOpen && panel.activeTab === 1
+                    })
+                }
+            }
+            onStatusChanged: if (status === Loader.Error && panel.ctx)
+                panel.ctx.log("zai-usage host part failed to load")
+        }
+
+        Label {
+            visible: zaiLoader.status === Loader.Error
+            Layout.fillWidth: true
+            text: "Z.ai quota panel failed to load."
+            color: panel.col("error", "#ff4d4d")
+        }
+    }
+
+    // =========================================================================
+    // TAB 2: MCP SERVERS
+    // =========================================================================
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: panel.activeTab === 2
         spacing: 8
 
         Label {
@@ -593,11 +647,11 @@ ColumnLayout {
     }
 
     // =========================================================================
-    // TAB 2: SKILLS
+    // TAB 3: SKILLS
     // =========================================================================
     ColumnLayout {
         Layout.fillWidth: true
-        visible: panel.activeTab === 2
+        visible: panel.activeTab === 3
         spacing: 8
 
         RowLayout {

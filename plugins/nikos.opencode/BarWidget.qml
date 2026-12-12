@@ -59,15 +59,39 @@ Item {
             Layout.fillWidth: true
             active: root.ctx !== null
             source: Qt.resolvedUrl("OpenCodePanel.qml")
-            onLoaded: item.ctx = root.ctx
+            onLoaded: {
+                item.ctx = root.ctx
+                item.popupOpen = Qt.binding(function() { return panel.opened })
+            }
             onStatusChanged: if (status === Loader.Error)
                 console.log("[nikos.opencode] panel failed to load")
         }
     }
 
-    // Host IPC verbs (declared in manifest.json `ipc`).
-    function toggle()  { panel.toggle() }
-    function open()    { panel.open() }
-    function close()   { panel.close() }
-    function refresh() { return svc ? svc.refresh() : "no service" }
+    // Host IPC verbs (declared in manifest.json `ipc`). Optional `tab` arg
+    // ("usage" | "zai" | "mcp" | "skills") jumps straight to that tab.
+    function _tabIndex(tab) {
+        if (!tab) return -1
+        var map = ({ usage: 0, zai: 1, "z.ai": 1, mcp: 2, skills: 3 })
+        var idx = map[String(tab).toLowerCase()]
+        return idx === undefined ? -1 : idx
+    }
+    function toggle(tab) {
+        var idx = _tabIndex(tab)
+        if (idx >= 0 && body.item) {
+            if (panel.opened && body.item.activeTab !== idx) {
+                body.item.activeTab = idx
+                return
+            }
+            body.item.activeTab = idx
+        }
+        panel.toggle()
+    }
+    function open(tab) {
+        var idx = _tabIndex(tab)
+        if (idx >= 0 && body.item) body.item.activeTab = idx
+        panel.open()
+    }
+    function close()     { panel.close() }
+    function refresh()   { return svc ? svc.refresh() : "no service" }
 }

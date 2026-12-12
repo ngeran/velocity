@@ -54,6 +54,15 @@ ShellRoot {
     // bar surfaces it may expose to plugins (the engine imports nothing from
     // the bar), and react to plugin popovers/overlays opening.
     // =========================================================================
+    // Host-authored UI parts exposed to plugins via `ctx.part(name)`. Declared
+    // in shell.qml so instances load inside the host's config-VFS URL root and
+    // share the shell's singletons (e.g. ZaiUsageService with ZaiAlertBridge)
+    // without letting plugins import bar internals directly (D3).
+    Component {
+        id: zaiUsagePart
+        Components.ZaiUsagePanel { }
+    }
+
     Binding {
         target: Engine.PluginRegistry
         property: "hostApi"
@@ -64,6 +73,7 @@ ShellRoot {
             hypr: Services.HyprlandService,
             focusedMonitor: function() { return Services.HyprlandService.focusedMonitor },
             shell: shellRoot,
+            parts: ({ "zai-usage": zaiUsagePart }),
             legacyBarConfigPath: Config.BarConfig.configFilePath
         })
     }
@@ -441,7 +451,8 @@ Components.NotificationToasts { barClearance: shellRoot.topClearance }
 
     // Z.ai quota threshold alerts → NotificationService. Mounted ONCE here
     // (not per bar widget/output) so multi-monitor never double-notifies; the
-    // ai-bot panel drives polling via ZaiUsageService.active.
+    // nikos.opencode Z.AI tab (or legacy velocity.ai-bot) drives polling via
+    // ZaiUsageService.active.
     Components.ZaiAlertBridge { }
 
     // OSD IPC hook — lives here (not in the singleton) because IpcHandler

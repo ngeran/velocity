@@ -44,7 +44,8 @@ Item {
 
     // Injected by the host — the engine's ONLY window into the bar:
     //   { theme, bar, osd, hypr, focusedMonitor: function() → string,
-    //     shell (built-ins only: ctx.host), legacyBarConfigPath (migration) }
+    //     shell (built-ins only: ctx.host), parts (name → Component: ctx.part),
+    //     legacyBarConfigPath (migration) }
     property var hostApi: ({})
 
     // ── paths ────────────────────────────────────────────────────────────────
@@ -540,6 +541,7 @@ Item {
             osd: root.hostApi.osd || null,
             events: root.events,
             settings: root.settingsFor(plugin),
+            parts: root.hostApi.parts || null,
             host: plugin.source === "builtin" ? (root.hostApi.shell || null) : null
         })
     }

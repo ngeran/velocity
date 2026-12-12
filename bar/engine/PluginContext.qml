@@ -29,6 +29,9 @@
 // second instance if that path resolves differently from the bar's own
 // path imports.
 //   ctx.run(argv)   fire-and-forget; argv[0] must be in manifest.commands
+//   ctx.part(name)  host-authored Component by name (or null) — mount via
+//                   Loader { sourceComponent: ctx.part("...") }; instantiates
+//                   in the host's URL root and shares host singletons
 //   ctx.summon(id, payloadJson) / ctx.hide(id)
 //   ctx.log(msg)
 //   ctx.host        built-ins only (source "builtin"): the bar shell —
@@ -55,6 +58,7 @@ QtObject {
     property var osd: null
     property QtObject events: null
     property var settings: null
+    property var parts: null
     property var host: null
 
     // The plugin's ONE headless service root (entryPoints.service), mounted
@@ -128,6 +132,15 @@ QtObject {
         }
         Quickshell.execDetached(argv.map(String))
         return true
+    }
+
+    // Host-authored UI components exposed to plugins by name (null when the
+    // host provides none). Mount via `Loader { sourceComponent: ctx.part(...) }`
+    // so the component instantiates in the host's URL root and shares the
+    // host's singletons; touch the loaded item only through its declared API.
+    function part(name) {
+        if (!parts || !name) return null
+        return parts[String(name)] || null
     }
 
     function summon(id, payloadJson) { return PluginRegistry.summon(String(id || ctx.pluginId), payloadJson || "{}") }

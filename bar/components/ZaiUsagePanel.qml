@@ -167,6 +167,9 @@ ColumnLayout {
         onTriggered: root.updateZaiMultiplier()
     }
     Component.onCompleted: root.updateZaiMultiplier()
+    // Hot-reloading a hosting plugin while this panel is active would destroy
+    // it without flipping `active`, leaving ZaiUsageService polling forever.
+    Component.onDestruction: if (root.active) Services.ZaiUsageService.active = false
 
     // ---- headline: 5h + weekly big numbers, multiplier on the right ----
     RowLayout {
