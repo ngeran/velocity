@@ -291,7 +291,7 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
+                    onClicked: function(mouse) {
                         mouse.accepted = true
                         if (dev.connected)   Services.HostBridge.bluetooth.disconnect(dev.mac)
                         else if (dev.paired) Services.HostBridge.bluetooth.connect(dev.mac)
@@ -337,7 +337,7 @@ Item {
                 anchors.fill: parent
                 visible: dev.paired && ma.containsMouse && !row.busy
                 cursorShape: Qt.PointingHandCursor
-                onClicked: {
+                onClicked: function(mouse) {
                     mouse.accepted = true
                     if (!forgetBtn.forgetArmed) {
                         forgetBtn.forgetArmed = true
@@ -358,6 +358,6 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         propagateComposedEvents: true
-        onClicked: mouse.accepted = false
+        onClicked: function(mouse) { mouse.accepted = false }
     }
 }

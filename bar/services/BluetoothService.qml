@@ -7,6 +7,7 @@ import QtQuick
 import Quickshell.Bluetooth
 import Quickshell.Io
 import "../config" as Config
+import "../lib/bluetooth-connect.mjs" as ConnectLogic
 
 Item {
     id: root
@@ -81,6 +82,8 @@ Item {
     }
 
     function disconnectDevice(address) {
+        if (connectRetryTimer.running && connectRetryTimer.mac === address)
+            root._cancelConnectRetry(true)
         const devs = Bluetooth.devices.values || []
         for (let i = 0; i < devs.length; i++) {
             if (devs[i].address === address) {
@@ -88,6 +91,13 @@ Item {
                 return
             }
         }
+    }
+
+    function _isConnected(mac) {
+        const devs = Bluetooth.devices.values || []
+        for (let i = 0; i < devs.length; i++)
+            if (devs[i].address === mac && devs[i].connected) return true
+        return false
     }
 
     // Connected rows — primitive {address, name, icon} for the bar popup.
@@ -148,6 +158,21 @@ Item {
         function onValuesChanged() { root._resyncDeviceWatches() }
     }
 
+    // Track BlueZ's actual adapter.discovering teardown (can outlive the
+    // killed bluetoothctl scan child by tens of ms on Realtek combo radios).
+    Connections {
+        target: Bluetooth.defaultAdapter
+        function onDiscoveringChanged() {
+            if (root.adapter && !root.adapter.discovering)
+                root._scanStoppedAt = Date.now()
+            root._onScanStateChanged()
+        }
+    }
+
+    onPoweredChanged: {
+        if (!root.powered) root._cancelConnectRetry(true)
+    }
+
     property var _watchers: []   // per-device Connections, one per member device
 
     Component {
@@ -200,6 +225,10 @@ Item {
         }
         root._parsedDevs = rows
         root._rebuildDevices()
+        // If the speaker connected on its own during a page-timeout retry pause,
+        // drop the pending retry immediately so the UI settles to CONNECTED.
+        if (connectRetryTimer.running && root._isConnected(connectRetryTimer.mac))
+            root._cancelConnectRetry(true)
     }
 
     // First whitespace-delimited token after "Field:" (adapter Alias/Version/Class).
@@ -251,12 +280,15 @@ Item {
             // beacons + signal are current (O4: ticks don't refresh).
             root._parseScan(scanProc.buffer)
             scanProc.buffer = ""
+            root._isScanProcActive = false
             root.scanning = false
             root.scanSecondsLeft = 0
             scanCountdown.stop()
+            root._scanStoppedAt = Date.now()
             console.log("[BluetoothService] scan complete")
             root._rebuildDevices()
             root.refresh()
+            root._onScanStateChanged()
         }
     }
 
@@ -294,6 +326,7 @@ Item {
         }
         root._scanCache = ({})   // fresh scan → drop stale beacons
         scanProc.buffer = ""
+        root._isScanProcActive = true
         root.scanning = true
         root.scanSecondsLeft = 30
         console.log("[BluetoothService] scanning for 30s...")
@@ -309,6 +342,7 @@ Item {
         root.scanSecondsLeft = 0
         scanProc.buffer = ""
         scanProc.running = false     // kills `bluetoothctl --timeout …`
+        root._scanStoppedAt = Date.now()
         root.scanning = false
         root._rebuildDevices()
         root.refresh()
@@ -395,16 +429,19 @@ Item {
         // abort live pairings halfway.
         timeoutMs: 30000
         property string label: ""
-        // verb/mac of the RUNNING action — onDone/onLimit attribute a failure
-        // to the right mac (label is display-only).
+        // verb/mac/attempt of the RUNNING action — onDone/onLimit attribute a
+        // failure to the right mac (label is display-only).
         property string verb: ""
         property string mac: ""
+        property int attempt: 0
         // A timeout/overflow kill suppresses onDone — without draining here
         // _busy would stay true forever and every later pair/connect/remove
         // from BOTH UIs (popup + settings) would silently no-op (wedged queue).
         onLimit: function (reason) {
             console.log("[BluetoothService] " + actionProc.label + " aborted (" + reason + ")")
-            if (actionProc.verb === "connect") root.connectFailedTo = actionProc.mac
+            if (actionProc.verb === "connect" && !root._isConnected(actionProc.mac)
+                    && !root._hasQueuedOverride(actionProc.mac))
+                root.connectFailedTo = actionProc.mac
             root._drainQueue()
         }
         onDone: function (out, err, code) {
@@ -418,13 +455,93 @@ Item {
                 if (actionProc.verb === "connect" && root.connectFailedTo === actionProc.mac)
                     root.connectFailedTo = ""
             } else {
+                var detail = (out + err).trim()
                 console.log("[BluetoothService] " + actionProc.label +
-                             " failed (exit " + code + "): " + (out + err).trim())
+                             " failed (exit " + code + "): " + detail)
+                // Single automatic retry on BR/EDR page timeout: kernels without
+                // hci_write_page_timeout_sync stay stuck at the 5.12 s controller
+                // default, so a slow-waking speaker needs a second page attempt.
+                if (ConnectLogic.shouldRetryConnect(actionProc.verb, detail,
+                                                    actionProc.attempt, root._maxConnectRetries)
+                        && root.powered
+                        && !root._isConnected(actionProc.mac)
+                        && !root._hasQueuedOverride(actionProc.mac)) {
+                    root._scheduleConnectRetry(actionProc.mac, actionProc.attempt + 1)
+                    return
+                }
                 // Surface connect failures (br-connection-page-timeout on a
                 // standby speaker looks like a silent no-op otherwise) — the
                 // popup's PAIRED rows and the settings rows read this.
-                if (actionProc.verb === "connect") root.connectFailedTo = actionProc.mac
+                if (actionProc.verb === "connect" && !root._isConnected(actionProc.mac)
+                        && !root._hasQueuedOverride(actionProc.mac))
+                    root.connectFailedTo = actionProc.mac
             }
+            root._drainQueue()
+        }
+    }
+
+    readonly property int _maxConnectRetries: 1
+    readonly property int _connectRetryDelayMs: 1500
+    readonly property int _scanQuietMs: 350
+    readonly property int _scanStopCeilingMs: 1500
+
+    property bool _isScanProcActive: false
+    property double _scanStoppedAt: 0
+    property bool _isWaitingScanStop: false
+
+    // Wait for scan teardown + a short radio quiet window before paging
+    // (Realtek RTL8922AE returns br-connection-page-timeout if Connect races
+    // inquiry cancel). Capped at _scanStopCeilingMs so an external scanner
+    // (e.g. blueman) can never deadlock the action queue.
+    Timer {
+        id: scanSettleTimer
+        repeat: false
+        onTriggered: {
+            var wasWaitingStop = root._isWaitingScanStop
+            root._isWaitingScanStop = false
+            if (!scanProc.running) root._isScanProcActive = false
+            if (root._queue.length > 0) {
+                var head = root._queue[0]
+                // If a new scan started (or stopped) during the quiet window,
+                // cancel our own scan and re-settle (bounded to 2 passes so
+                // spamming scan can never starve the queue).
+                if (!wasWaitingStop && (head.settlePasses || 0) < 2) {
+                    var quiet = ConnectLogic.radioQuietRemainingMs(
+                        Date.now(), root._scanStoppedAt, root._scanQuietMs)
+                    if (root.scanning || quiet > 0) {
+                        head.settlePasses = (head.settlePasses || 0) + 1
+                        if (root.scanning) root.cancelScan()
+                        root._armScanSettle()
+                        return
+                    }
+                }
+                head.isSettled = true
+            }
+            root._drainQueue()
+        }
+    }
+
+    // Backoff before the single automatic retry after br-connection-page-timeout.
+    Timer {
+        id: connectRetryTimer
+        interval: root._connectRetryDelayMs
+        repeat: false
+        property string mac: ""
+        property int nextAttempt: 0
+        onTriggered: {
+            var m = connectRetryTimer.mac
+            var a = connectRetryTimer.nextAttempt
+            connectRetryTimer.mac = ""
+            connectRetryTimer.nextAttempt = 0
+            if (!m) { root._drainQueue(); return }
+            if (!root.powered || root._isConnected(m)
+                    || root._hasQueuedOverride(m) || root._hasPendingConnect(m)) {
+                root._drainQueue()
+                return
+            }
+            console.log("[BluetoothService] retrying connect " + m +
+                        " (attempt " + (a + 1) + "/" + (root._maxConnectRetries + 1) + ")")
+            root._queue.push({ verb: "connect", mac: m, attempt: a, isSettled: false, settlePasses: 0 })
             root._drainQueue()
         }
     }
@@ -433,8 +550,84 @@ Item {
     property var _queue: []
     property bool _busy: false
 
+    function _radioDiscovering() {
+        return root.scanning || root._isScanProcActive || scanProc.running
+            || !!(root.adapter && root.adapter.discovering)
+    }
+
+    function _armScanSettle() {
+        if (root._radioDiscovering()) {
+            root._isWaitingScanStop = true
+            scanSettleTimer.interval = root._scanStopCeilingMs
+            scanSettleTimer.restart()
+            return
+        }
+        var quiet = ConnectLogic.radioQuietRemainingMs(Date.now(), root._scanStoppedAt, root._scanQuietMs)
+        if (quiet <= 0) {
+            if (root._queue.length > 0) root._queue[0].isSettled = true
+            root._drainQueue()
+            return
+        }
+        root._isWaitingScanStop = false
+        scanSettleTimer.interval = quiet
+        scanSettleTimer.restart()
+    }
+
+    function _onScanStateChanged() {
+        if (!scanSettleTimer.running || !root._isWaitingScanStop) return
+        if (root._radioDiscovering()) return
+        root._isWaitingScanStop = false
+        var quiet = ConnectLogic.radioQuietRemainingMs(Date.now(), root._scanStoppedAt, root._scanQuietMs)
+        if (quiet <= 0) {
+            scanSettleTimer.stop()
+            if (root._queue.length > 0) root._queue[0].isSettled = true
+            root._drainQueue()
+            return
+        }
+        scanSettleTimer.interval = quiet
+        scanSettleTimer.restart()
+    }
+
+    function _scheduleConnectRetry(mac, nextAttempt) {
+        console.log("[BluetoothService] page timeout for " + mac +
+                    " — retrying in " + (root._connectRetryDelayMs / 1000) + "s")
+        connectRetryTimer.mac = mac
+        connectRetryTimer.nextAttempt = nextAttempt
+        connectRetryTimer.restart()
+    }
+
+    function _cancelConnectRetry(drain) {
+        if (!connectRetryTimer.running) return
+        connectRetryTimer.stop()
+        connectRetryTimer.mac = ""
+        connectRetryTimer.nextAttempt = 0
+        if (drain && !actionProc.running && !scanSettleTimer.running)
+            root._drainQueue()
+    }
+
+    function _hasQueuedOverride(mac) {
+        for (var i = 0; i < root._queue.length; i++) {
+            var q = root._queue[i]
+            if (q.mac === mac && (q.verb === "disconnect" || q.verb === "remove"))
+                return true
+        }
+        return false
+    }
+
+    function _hasPendingConnect(mac) {
+        if (actionProc.running && actionProc.verb === "connect" && actionProc.mac === mac)
+            return true
+        if (connectRetryTimer.running && connectRetryTimer.mac === mac)
+            return true
+        for (var i = 0; i < root._queue.length; i++) {
+            var q = root._queue[i]
+            if (q.mac === mac && q.verb === "connect") return true
+        }
+        return false
+    }
+
     function _enqueue(verb, mac) {
-        root._queue.push({ verb: verb, mac: mac })
+        root._queue.push({ verb: verb, mac: mac, attempt: 0, isSettled: false, settlePasses: 0 })
         if (!root._busy) root._drainQueue()
     }
 
@@ -446,11 +639,22 @@ Item {
             root.refresh()
             return
         }
+        var head = root._queue[0]
+        var quiet = ConnectLogic.radioQuietRemainingMs(Date.now(), root._scanStoppedAt, root._scanQuietMs)
+        if (ConnectLogic.needsRadioSettle(head.verb, root._radioDiscovering(), quiet, !!head.isSettled)) {
+            if (root.scanning) root.cancelScan()
+            root._busy = true
+            root.connectingTo = (head.verb === "connect") ? head.mac : ""
+            root._armScanSettle()
+            return
+        }
         root._busy = true
         var next = root._queue.shift()
+        root.connectingTo = (next.verb === "connect") ? next.mac : ""
         actionProc.label = next.verb + " " + next.mac
         actionProc.verb = next.verb
         actionProc.mac = next.mac
+        actionProc.attempt = next.attempt || 0
         actionProc.command = ["bluetoothctl", next.verb, next.mac]
         actionProc.run()
     }
@@ -467,23 +671,32 @@ Item {
         root._enqueue("pair", mac)
         root._enqueue("trust", mac)
         root._enqueue("connect", mac)
+        if (connectRetryTimer.running && connectRetryTimer.mac === mac)
+            root._cancelConnectRetry(true)
     }
     function trust(mac)      { root._enqueue("trust", mac) }
     function connect(mac) {
         // Same radio conflict as pair(): a live scan must not overlap the
         // page attempt ("clicks survive live scans" in the popup rows).
         if (root.scanning) root.cancelScan()
-        root.connectingTo = mac
         if (root.connectFailedTo === mac) root.connectFailedTo = ""   // retry begins
+        if (root._hasPendingConnect(mac)) return
+        if (!root._busy) root.connectingTo = mac
         root._enqueue("connect", mac)
     }
-    function disconnect(mac) { root._enqueue("disconnect", mac) }
+    function disconnect(mac) {
+        root._enqueue("disconnect", mac)
+        if (connectRetryTimer.running && connectRetryTimer.mac === mac)
+            root._cancelConnectRetry(true)
+    }
     function remove(mac) {
         console.log("[BluetoothService] removing " + mac)
         // Forget wipes the slate — a stale failure must not surface as FAILED
         // if this mac is later re-paired.
         if (root.connectFailedTo === mac) root.connectFailedTo = ""
         root._enqueue("remove", mac)
+        if (connectRetryTimer.running && connectRetryTimer.mac === mac)
+            root._cancelConnectRetry(true)
     }
 
     // Registry enumeration is async — settle/hotplug visibility in the journal.
