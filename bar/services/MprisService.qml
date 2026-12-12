@@ -19,6 +19,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell.Services.Mpris
+import "../config" as Config
 
 Item {
     id: root
@@ -99,9 +100,10 @@ Item {
         return t.length > n ? t.substring(0, n - 1) + "…" : t
     }
     onRowsChanged: {
-        console.log("[MprisService] players " + rows.length +
-            (active ? " active=" + active.identity +
-             " playing=" + active.isPlaying : ""))
+        if (Config.DebugConfig.debugService)
+            console.log("[MprisService] players " + rows.length +
+                (active ? " active=" + active.identity +
+                 " playing=" + active.isPlaying : ""))
         _announceMedia()
     }
     function _announceMedia() {

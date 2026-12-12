@@ -50,6 +50,25 @@ export function planFit(opts) {
     const pad = Math.max(0, Math.round(Number(o.pad) || 0))
     const gap = Math.max(0, Math.round(Number(o.gap) || 0))
     const slack = Math.max(0, Math.round(Number(o.slack) || 0))
+
+    // Before the first configure the window reports width 0. Measuring
+    // against that phantom width hides every cell for the first frames and
+    // the next configure restores them — a visible boot flicker plus a burst
+    // of pointless plan applications. Hold the full stage until a real width
+    // exists; empty maps leave each scene's default fitState ("full") alone.
+    // The island scene has its own guard at the call site; this central one
+    // covers vector, notch and ryoku too.
+    if (!(width > 0)) {
+        return {
+            fits: true,
+            stage: "full",
+            compacted: [],
+            hidden: [],
+            centerX: 0,
+            widths: { left: 0, center: 0, right: 0 },
+            maps: { left: {}, center: {}, right: {} },
+        }
+    }
     const secs = { left: cells(o.left), center: cells(o.center), right: cells(o.right) }
 
     const widthsFor = (hidden, compacted) => ({

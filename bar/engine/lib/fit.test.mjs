@@ -125,4 +125,17 @@ ok("empty center still reports a sane centerX; gap applied between visible cells
     assert.equal(p2.widths.left, 208)       // 100+100+one gap
 })
 
+ok("boot guard: width 0/undefined/NaN holds the full stage, hides nothing", () => {
+    for (const width of [0, undefined, NaN, -10]) {
+        const p = planFit(Object.assign({ width }, fixture()))
+        assert.equal(p.stage, "full")
+        assert.equal(p.fits, true)
+        assert.deepEqual(p.hidden, [])
+        assert.deepEqual(p.compacted, [])
+        assert.deepEqual(p.maps, { left: {}, center: {}, right: {} })
+        assert.equal(p.centerX, 0)
+        assert.deepEqual(p.widths, { left: 0, center: 0, right: 0 })
+    }
+})
+
 console.log("fit.test.mjs: " + n + " assertions passed")

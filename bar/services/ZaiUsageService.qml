@@ -76,6 +76,7 @@ import QtQuick
 import Qt.labs.platform
 import Quickshell
 import Quickshell.Io
+import "../config" as Config
 
 Item {
     id: root
@@ -389,8 +390,9 @@ Item {
         root.hasError = false
         root.errorMessage = ""
         root.lastUpdated = root._clock()
-        console.log("[ZaiUsageService] parsed " + wins.length + " windows · peak "
-                    + peakLabel + " " + Math.round(peakPct) + "% · level " + root.level)
+        if (Config.DebugConfig.debugService)
+            console.log("[ZaiUsageService] parsed " + wins.length + " windows · peak "
+                        + peakLabel + " " + Math.round(peakPct) + "% · level " + root.level)
 
         // sparkline tracks the 5h session % (the fast-moving window); fall back to peak.
         var sample = sessionPct != null ? sessionPct : peakPct

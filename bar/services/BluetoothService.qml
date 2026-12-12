@@ -6,6 +6,7 @@ pragma Singleton
 import QtQuick
 import Quickshell.Bluetooth
 import Quickshell.Io
+import "../config" as Config
 
 Item {
     id: root
@@ -486,9 +487,13 @@ Item {
     }
 
     // Registry enumeration is async — settle/hotplug visibility in the journal.
-    onAdapterChanged: console.log("[BluetoothService] adapter now: " +
-        (adapter ? adapter.name + " enabled=" + adapter.enabled : "none"))
-    onDevicesChanged: console.log("[BluetoothService] devices now " +
-        devices.length + " connected=" + deviceCount +
-        " batteries=" + JSON.stringify(deviceBatteries))
+    // Gated: both signals fire on every per-device property flip, so these two
+    // lines alone were among the largest sources of journal noise (~35k lines).
+    onAdapterChanged: if (Config.DebugConfig.debugService)
+        console.log("[BluetoothService] adapter now: " +
+            (adapter ? adapter.name + " enabled=" + adapter.enabled : "none"))
+    onDevicesChanged: if (Config.DebugConfig.debugService)
+        console.log("[BluetoothService] devices now " +
+            devices.length + " connected=" + deviceCount +
+            " batteries=" + JSON.stringify(deviceBatteries))
 }

@@ -89,7 +89,8 @@ Item {
     }
     readonly property bool multiLink: linkSet.trim().indexOf(" ") !== -1
     onLinkSetChanged: {
-        console.log("[NetworkService] links [" + linkSet.trim() + "]")
+        if (Config.DebugConfig.debugService)
+            console.log("[NetworkService] links [" + linkSet.trim() + "]")
         root._syncEgress()
     }
 
@@ -102,9 +103,10 @@ Item {
         const next = Netparse.defaultRouteIface(routeFile.text())
         const moved = next !== root.egressIface
         root.egressIface = next
-        console.log("[NetworkService] egress " + (root.egressIface || "none") +
-            " links [" + root.linkSet.trim() + "] -> type=" + root.connectionType +
-            " iface=" + root.iface)
+        if (Config.DebugConfig.debugService)
+            console.log("[NetworkService] egress " + (root.egressIface || "none") +
+                " links [" + root.linkSet.trim() + "] -> type=" + root.connectionType +
+                " iface=" + root.iface)
         // A route move swaps the device under the popup's detail rows —
         // resample them so the LINK rows never mix the two links.
         if (moved && root.popupOpen && root.isConnected) {
@@ -166,14 +168,19 @@ Item {
     property string _lastSsid: ""
     onActiveNetChanged: {
         if (activeNet) root._lastSsid = activeNet.name
-        console.log("[NetworkService] active network: " +
-            (activeNet ? activeNet.name + " sig=" + activeNet.signalStrength : "none"))
+        if (Config.DebugConfig.debugService)
+            console.log("[NetworkService] active network: " +
+                (activeNet ? activeNet.name + " sig=" + activeNet.signalStrength : "none"))
     }
     property string ssid: activeNet ? activeNet.name
         : (isConnected ? root._lastSsid : "")
 
     // Live signal of the connected wifi. WifiNetwork.signalStrength is 0..1.
-    property int signalStrength: (activeDev && activeDev.type === DeviceType.Wifi && activeNet)
+    // isFinite guard: during a reload the network object can exist before its
+    // signalStrength is populated; Math.round(undefined) assigns NaN to an int
+    // and Qt logs "Unable to assign [undefined] to int" (seen 2026-12-12).
+    property int signalStrength: (activeDev && activeDev.type === DeviceType.Wifi && activeNet
+        && Number.isFinite(activeNet.signalStrength))
         ? Math.round(activeNet.signalStrength * 100) : 0
     onSignalStrengthChanged: if (Config.DebugConfig.debugService)
         console.log("[NetworkService] signal " + signalStrength)
@@ -461,13 +468,15 @@ Item {
             root._syncEgress()
             root._syncNativeStatus()
             root._collectWifi()
-            const devs = Networking.devices.values || []
-            let s = ""
-            for (let i = 0; i < devs.length; i++)
-                s += " [" + devs[i].name + " t=" + devs[i].type +
-                     " conn=" + devs[i].connected + " nm=" + devs[i].nmManaged + "]"
-            console.log("[NetworkService] devices now " + devs.length + ":" + s +
-                        " → type=" + connectionType + " ssid=" + ssid + " sig=" + signalStrength)
+            if (Config.DebugConfig.debugService) {
+                const devs = Networking.devices.values || []
+                let s = ""
+                for (let i = 0; i < devs.length; i++)
+                    s += " [" + devs[i].name + " t=" + devs[i].type +
+                         " conn=" + devs[i].connected + " nm=" + devs[i].nmManaged + "]"
+                console.log("[NetworkService] devices now " + devs.length + ":" + s +
+                            " → type=" + connectionType + " ssid=" + ssid + " sig=" + signalStrength)
+            }
         }
     }
     Connections {
@@ -476,7 +485,8 @@ Item {
     }
 
     // Fires only while a scanner lease is on — settles and hotplug visible.
-    onWifiNetworksChanged: console.log("[NetworkService] wifi now " + wifiNetworks.length)
+    onWifiNetworksChanged: if (Config.DebugConfig.debugService)
+        console.log("[NetworkService] wifi now " + wifiNetworks.length)
 
     // -------------------------------------------------------------------------
     // STATE SYNC — rebuild the card + list from live native objects (no forks)

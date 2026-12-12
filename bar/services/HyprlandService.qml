@@ -46,6 +46,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../config" as Config
 
 Item {
     id: root
@@ -127,7 +128,8 @@ Item {
                 }
                 if (id > 0 && id !== root.activeWorkspace) {
                     root.activeWorkspace = id
-                    console.log("[HyprlandService] Active workspace:", root.activeWorkspace)
+                    if (Config.DebugConfig.debugService)
+                        console.log("[HyprlandService] Active workspace:", root.activeWorkspace)
                 }
             }
         }
