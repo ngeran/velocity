@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 2,
+  "api": 2,
+  "id": "nikos.opencode",
+  "name": "OpenCode",
+  "version": "0.1.0",
+  "description": "OpenCode control center: token/model usage telemetry, MCP server toggles, and skill prompt-budget toggles backed by ~/.config/opencode/opencode.jsonc.",
+  "author": "nikos",
+  "license": "MIT",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "service": "ServiceRoot.qml"
+  },
+  "bar": {
+    "defaultSection": "right",
+    "collapsePriority": 38
+  },
+  "commands": [
+    "python3"
+  ],
+  "ipc": [
+    "toggle",
+    "open",
+    "close",
+    "refresh"
+  ],
+  "settings": {
+    "pollIntervalSec": {
+      "type": "number",
+      "default": 30,
+      "min": 10,
+      "max": 300,
+      "label": "Telemetry refresh interval (seconds)"
+    },
+    "defaultDays": {
+      "type": "number",
+      "default": 7,
+      "min": 0,
+      "max": 30,
+      "label": "Default usage window in days (0 = all, 1 = today, 7, 30)"
+    }
+  }
+}
