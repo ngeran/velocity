@@ -140,7 +140,12 @@ Declare `property var ctx: null` on each root; the engine injects it.
 
 A root may also expose `readonly property real compactWidth` — the width it
 shrinks to in `ctx.fit` `"compact"` — so the bar's overflow plan gets a real
-number instead of estimating (the built-in clock does this).
+number instead of estimating (the built-in clock does this). A root whose
+`implicitWidth` changes with `ctx.fit` MUST expose `readonly property real
+fullWidth` too (its width in the full state, measured without rendering that
+state): the plan's full stage uses it, otherwise applying `compact` changes
+the plan's own input and the fit oscillates (the `cellInfos` binding loop).
+The clock's hidden full-string probe is the reference implementation.
 
 | member | what |
 |--------|------|

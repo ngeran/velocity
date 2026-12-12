@@ -62,6 +62,22 @@ Item {
     readonly property real compactWidth: 24 + anchorRow.spacing
                                          + compactProbe.implicitWidth
 
+    // Full-state width for the plan. The anchor row renders the full date
+    // string normally, but drops to "HH:MM" once ctx.fit is compact — so
+    // reading the rendered width back would make the plan's own input depend
+    // on the state it just applied (the cellInfos binding loop). This probe
+    // measures the full string in the real font regardless of ctx.fit; the
+    // +24 mirrors the root's `width: anchorRow.implicitWidth + 24` formula,
+    // so keep the two in step.
+    Text {
+        id: fullProbe
+        visible: false
+        text: root._formattedDate(clk.date)
+        font.family: ctx ? ctx.bar.fontFamily : "Space Mono"
+        font.pixelSize: Math.max(9, Math.round(12 * (ctx ? ctx.bar.contentScale : 1)))
+    }
+    readonly property real fullWidth: 24 + fullProbe.implicitWidth
+
     readonly property var _days:   ["SUN","MON","TUE","WED","THU","FRI","SAT"]
     readonly property var _fullDays: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
     readonly property var _months: ["JAN","FEB","MAR","APR","MAY","JUN",

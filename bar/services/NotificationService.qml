@@ -453,9 +453,15 @@ Item {
                 if ((row.readAt || row.timestamp) + life < nowMs) {
                     if (row.clickId) root.dismissDbus(row.clickId)
                     // Archive to history before removal (expiry ≠ dismissal).
+                    // Every column is coerced: ListModel only creates a role
+                    // when the FIRST insert defines it, so one undefined
+                    // source field would drop that role for the model's whole
+                    // life ("Adding an object with a undefined member").
                     root.history.insert(0, {
-                        appName: row.appName, summary: row.summary,
-                        ts: row.timestamp, urgency: row.urgency
+                        appName: String(row.appName || ""),
+                        summary: String(row.summary || ""),
+                        ts: Number(row.timestamp) || 0,
+                        urgency: Number(row.urgency) || 0
                     })
                     if (root.history.count > root.historyMax)
                         root.history.remove(root.history.count - 1)
