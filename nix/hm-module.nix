@@ -400,6 +400,40 @@ let
     Install.WantedBy = [ "timers.target" ];
   };
 
+  # ── velocity-logcap (quickshell#1383 containment) ───────────────────────────
+  # Quickshell has no log rotation (#1161), and its SystemClock DST fall-back
+  # bug (#1383) re-arms a 1 ms timer and writes ~800 warnings/s for the
+  # repeated hour — 2.8M lines here on 2026-11-01, 1.8 GB journal. The issue
+  # reports runtime-tmpfs exhaustion and downstream SIGBUS crashes. The fix
+  # (#1385) is not merged in 0.3.2, so bound the files from outside. The
+  # script truncates (never rotates) so quickshell keeps a valid fd; 2 min is
+  # the cadence the upstream issue suggests.
+  logCap = pkgs.writeShellApplication {
+    name = "velocity-logcap";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ../tools/velocity-logcap;
+  };
+
+  logCapUnit = {
+    Unit.Description = "Velocity quickshell log size cap";
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${logCap}/bin/velocity-logcap";
+      Environment = [ "PATH=${servicePath}" ];
+      TimeoutStartSec = 15;
+    };
+  };
+
+  logCapTimer = {
+    Unit.Description = "Periodic quickshell log size cap (upstream #1383)";
+    Timer = {
+      OnBootSec = "2min";
+      OnUnitActiveSec = "2min";
+      AccuracySec = "15s";
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+
 in
 {
   options.programs.velocity = {
@@ -558,6 +592,8 @@ in
         started by the compositor's post-import hook (on Hyprland: after
         HYPRLAND_INSTANCE_SIGNATURE is imported — it mints that value at
         launch and overwrites a preset one).
+        Also installs the velocity-logcap timer, which bounds quickshell's
+        unrotated runtime logs (upstream quickshell#1383).
       '';
     };
   };
@@ -594,14 +630,20 @@ in
       (lib.mkIf cfg.systemd.enable {
         quickshell-bar = barUnit;
         velocity-cliphist = cliphistUnit;
+        velocity-logcap = logCapUnit;
       })
       (lib.mkIf (cfg.systemd.enable && cfg.lock.enable) {
         velocity-lock-watchdog = lockWatchdogUnit;
       })
     ];
 
-    systemd.user.timers = lib.mkIf (cfg.systemd.enable && cfg.lock.enable) {
-      velocity-lock-watchdog = lockWatchdogTimer;
-    };
+    systemd.user.timers = lib.mkMerge [
+      (lib.mkIf (cfg.systemd.enable && cfg.lock.enable) {
+        velocity-lock-watchdog = lockWatchdogTimer;
+      })
+      (lib.mkIf cfg.systemd.enable {
+        velocity-logcap = logCapTimer;
+      })
+    ];
   };
 }

@@ -1,0 +1,41 @@
+#!/bin/sh
+# =============================================================================
+# velocity-logcap — bound quickshell's per-instance runtime logs
+# =============================================================================
+# Quickshell 0.3.2 writes an unrotated log.log + log.qslog per instance under
+# $XDG_RUNTIME_DIR/quickshell/by-id/<id>/ (upstream #1161). One upstream bug
+# turns that into a disk bomb: SystemClock's DST fall-back path re-arms a
+# QTimer with a negative interval, Qt clamps it to 1 ms, and the shell then
+# emits ~800 warnings/s for the repeated hour (quickshell#1383; 2.8M lines
+# here on 2026-11-01). The issue reports 1.5-1.75 GB logs filling the runtime
+# tmpfs, followed by SIGBUS crashes in other Wayland clients and failed app
+# launches — so this must be contained OUTSIDE quickshell, which has no
+# rotation of its own and is not fixed in 0.3.1/0.3.2.
+#
+# TRUNCATE, DON'T ROTATE: quickshell holds the fd open. truncate(1) keeps the
+# inode, so the writer keeps a valid file; rename/unlink would leave it
+# writing into an orphan and the size would never drop. Runs as a 2-minute
+# systemd user timer (nix/hm-module.nix); prints only when it acts, so the
+# journal stays quiet when nothing is over the cap.
+# =============================================================================
+
+set -u
+
+cap="${VELOCITY_LOG_CAP_BYTES:-104857600}"   # 100 MiB
+rt="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+dir="$rt/quickshell/by-id"
+
+[ -d "$dir" ] || exit 0
+
+# Per-instance dirs only: by-id/<id>/log.log and log.qslog. The unexpanded
+# globs are harmless — [ -f ] rejects them when no instance ever ran.
+for f in "$dir"/*/log.log "$dir"/*/log.qslog; do
+  [ -f "$f" ] || continue
+  size=$(stat -c %s "$f" 2>/dev/null) || continue
+  [ "$size" -gt "$cap" ] || continue
+  if truncate -s 0 "$f"; then
+    echo "velocity-logcap: truncated $f ($size bytes)"
+  else
+    echo "velocity-logcap: failed to truncate $f" >&2
+  fi
+done
