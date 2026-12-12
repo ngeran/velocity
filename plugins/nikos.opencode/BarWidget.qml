@@ -1,7 +1,7 @@
 // =============================================================================
 // nikos.opencode — bar widget (plugin api 2)
 // =============================================================================
-// Rest: code-tags glyph (md-code-tags U+F0174). Active session: accent tint.
+// Rest: solid robot glyph (nf-md-robot U+F06A9, matching the other bar icons).
 // Hover slides out a compact prompt/MCP summary (`25 SK · 1 MCP · 1.8K`).
 // Left-click toggles the OPENCODE control center popup; middle-click refreshes.
 // =============================================================================
@@ -17,7 +17,6 @@ Item {
 
     readonly property var svc: ctx ? ctx.service : null
     readonly property var status: svc ? svc.status : OC.normalizeStatus({})
-    readonly property int busySessions: svc ? svc.busySessions : 0
     readonly property bool hasError: svc ? svc.errorText !== "" : false
 
     implicitWidth: pill.implicitWidth
@@ -26,14 +25,13 @@ Item {
     BarPill {
         id: pill
         ctx: root.ctx
-        // md-code-tags (U+F0174), verified in JetBrainsMono Nerd Font.
-        icon: "\u{f0174}"
+        // nf-md-robot (U+F06A9, same glyph as AiBotIcon / Z.ai notifications).
+        icon: "\u{f06a9}"
         label: OC.pillLabel(root.status)
         active: panel.opened
         restColor: {
             if (!root.ctx) return "#888"
             if (root.hasError) return root.ctx.theme.colors.error
-            if (root.busySessions > 0) return root.ctx.theme.colors.accent
             return root.ctx.bar.colorText
         }
         onClicked: function(button) {
@@ -47,7 +45,7 @@ Item {
         ctx: root.ctx
         anchorItem: root
         title: "OPENCODE"
-        icon: "\u{f0174}"
+        icon: "\u{f06a9}"
         contentWidth: 640
         // PluginPopup.opened flips for both open() and toggle() (onOpen only fires on open()).
         onOpenedChanged: {
