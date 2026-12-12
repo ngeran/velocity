@@ -14,14 +14,18 @@
 #
 # TRUNCATE, DON'T ROTATE: quickshell holds the fd open. truncate(1) keeps the
 # inode, so the writer keeps a valid file; rename/unlink would leave it
-# writing into an orphan and the size would never drop. Runs as a 2-minute
-# systemd user timer (nix/hm-module.nix); prints only when it acts, so the
-# journal stays quiet when nothing is over the cap.
+# writing into an orphan and the size would never drop. The cap is measured in
+# ALLOCATED bytes (stat %b), not apparent size: tmpfs charges allocated pages,
+# which is the actual threat, and a writer that does not use O_APPEND keeps its
+# old offset after truncate — its next write would re-inflate st_size and we
+# would truncate (and log) on every tick. Allocated size ignores those holes.
+# Runs as a 2-minute systemd user timer (nix/hm-module.nix); prints only when
+# it acts, so the journal stays quiet when nothing is over the cap.
 # =============================================================================
 
 set -u
 
-cap="${VELOCITY_LOG_CAP_BYTES:-104857600}"   # 100 MiB
+cap="${VELOCITY_LOG_CAP_BYTES:-104857600}"   # 100 MiB of allocated log data
 rt="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 dir="$rt/quickshell/by-id"
 
@@ -31,10 +35,11 @@ dir="$rt/quickshell/by-id"
 # globs are harmless — [ -f ] rejects them when no instance ever ran.
 for f in "$dir"/*/log.log "$dir"/*/log.qslog; do
   [ -f "$f" ] || continue
-  size=$(stat -c %s "$f" 2>/dev/null) || continue
-  [ "$size" -gt "$cap" ] || continue
+  blocks=$(stat -c %b "$f" 2>/dev/null) || continue
+  alloc=$((blocks * 512))
+  [ "$alloc" -gt "$cap" ] || continue
   if truncate -s 0 "$f"; then
-    echo "velocity-logcap: truncated $f ($size bytes)"
+    echo "velocity-logcap: truncated $f ($alloc bytes allocated)"
   else
     echo "velocity-logcap: failed to truncate $f" >&2
   fi
