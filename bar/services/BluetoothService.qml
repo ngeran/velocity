@@ -82,6 +82,11 @@ Item {
     }
 
     function disconnectDevice(address) {
+        // An explicit disconnect is the user's intent — the wake timer must not
+        // page the device back.
+        root._wakeBlockedMac = address
+        root._stopWake(address)
+        root._dropQueuedConnect(address)
         if (connectRetryTimer.running && connectRetryTimer.mac === address)
             root._cancelConnectRetry(true)
         const devs = Bluetooth.devices.values || []
@@ -98,6 +103,137 @@ Item {
         for (let i = 0; i < devs.length; i++)
             if (devs[i].address === mac && devs[i].connected) return true
         return false
+    }
+
+    function _nativeDevice(mac) {
+        const devs = Bluetooth.devices.values || []
+        for (let i = 0; i < devs.length; i++)
+            if (devs[i].address === mac) return devs[i]
+        return null
+    }
+
+    // =========================================================================
+    // AUTO-CONNECT — trusted audio devices (speakers / headsets)
+    // =========================================================================
+    // BlueZ never pages a bonded audio device on login (`[Policy]
+    // ReconnectAttempts` only covers a link loss inside a live session), so a
+    // desk speaker that is on at login stays silent until someone clicks it.
+    // Three hooks close that gap:
+    //   1. one quiet claim per boot for a trusted audio device already in the
+    //      registry (covers "speaker was on before the bar started");
+    //   2. a claim on every link-up: the Eris 3.5BT drops its own power-on ACL
+    //      in under a second unless BlueZ opens A2DP immediately, so the
+    //      profile-only Connect() (ACL already up → no paging) keeps it alive;
+    //   3. a bounded wake window after a link drop / absent device, because the
+    //      Eris does not reliably page the host back after a power cycle.
+    // Claims are marked `isAuto`: a failure must not paint the row FAILED — a
+    // speaker that is simply switched off is not an error the user caused.
+    property bool _isAutoConnectPending: true
+    property var _lastClaimAt: ({})   // mac -> Date.now() of the last auto claim
+    readonly property int _claimWindowMs: 15000
+
+    function _ensureAudioProfile(mac) {
+        if (!root.powered) return
+        const d = root._nativeDevice(mac)
+        if (!d) return
+        const now = Date.now()
+        if (!ConnectLogic.shouldClaimProfile(ConnectLogic.isAudioIcon(d.icon),
+                d.paired, d.trusted, root._hasPendingConnect(mac),
+                root._lastClaimAt[mac] || 0, now, root._claimWindowMs))
+            return
+        root._lastClaimAt[mac] = now
+        console.log("[BluetoothService] claim audio profile " + mac)
+        root._enqueue("connect", mac, true)
+    }
+
+    function _autoConnectTrustedAudio() {
+        if (!root._isAutoConnectPending || !root.powered) return
+        // Native registry enumeration is async; it resyncs well after the
+        // adapter object exists, so an empty list means "not ready yet".
+        const devs = Bluetooth.devices.values || []
+        if (devs.length === 0) return
+        root._isAutoConnectPending = false
+        for (let i = 0; i < devs.length; i++) {
+            const d = devs[i]
+            if (!ConnectLogic.isAudioIcon(d.icon) || !d.paired || !d.trusted)
+                continue
+            if (d.connected) {
+                root._ensureAudioProfile(d.address)
+                continue
+            }
+            // Paired but absent (speaker still off at login): page it on the
+            // wake cadence instead of one fire-and-forget Connect().
+            root._armWake(d.address, root._wakeWindowMs)
+        }
+    }
+
+    // One paging slot is shared: re-audit absent trusted audio devices without
+    // touching the one-shot startup claim (used on adapter power-up and after
+    // device-list changes, so toggling the radio cannot disable the wake net).
+    // Each mac is armed at most once per absence: this runs on every device
+    // property flip and drain refresh, so without the guard an absent speaker
+    // would re-open a fresh window forever and the wake net would never end.
+    function _armAbsentTrustedAudio() {
+        const devs = Bluetooth.devices.values || []
+        for (let i = 0; i < devs.length; i++) {
+            const d = devs[i]
+            if (!ConnectLogic.isAudioIcon(d.icon) || !d.paired || !d.trusted)
+                continue
+            if (d.connected) continue
+            if (root._wakeArmedMacs[d.address]) continue
+            root._armWake(d.address, root._wakeWindowMs)
+        }
+    }
+
+    // WAKE WINDOW — bounded paging after a link drop. The Eris 3.5BT does not
+    // reliably page the host back after its own power cycle (its LED can sit in
+    // the pairing/search blink with the host unaware), so a single Connect()
+    // would land during its boot window and time out. Page slowly for a few
+    // minutes instead: the moment the speaker is ready it gets claimed.
+    readonly property int _wakeIntervalMs: 10000
+    readonly property int _wakeWindowMs: 300000
+    property string _wakeMac: ""
+    property double _wakeUntil: 0
+    // mac -> true once an absence has been armed, so the re-audit pass cannot
+    // keep re-opening windows for a speaker that stays off. Cleared on link-up
+    // (next absence may arm again) and when the adapter powers off.
+    property var _wakeArmedMacs: ({})
+    // Set by an explicit user Disconnect/Forget: an intentional disconnect must
+    // not be undone by the wake timer.
+    property string _wakeBlockedMac: ""
+
+    function _armWake(mac, windowMs) {
+        if (!root.powered || !mac || mac === root._wakeBlockedMac) return
+        const now = Date.now()
+        // First-come-wins: with two absent trusted audio devices only one can
+        // be paged at a time, and a late link drop must not steal the slot.
+        // Re-arming the mac that already owns the slot is a no-op, so repeated
+        // property flips cannot extend the window either.
+        if (root._wakeMac === mac && root._wakeUntil > now) return
+        if (root._wakeMac && root._wakeMac !== mac) return
+        const d = root._nativeDevice(mac)
+        if (!d || !ConnectLogic.isAudioIcon(d.icon) || !d.paired || !d.trusted) return
+        if (root._isConnected(mac)) return
+        const span = (typeof windowMs === "number" && windowMs > 0) ? windowMs : root._wakeWindowMs
+        root._wakeMac = mac
+        root._wakeUntil = now + span
+        // Remember that this absence has been paged. The re-audit pass runs on
+        // every device property flip and drain refresh, so an unmarked mac
+        // would get a fresh window after each expiry and page forever.
+        root._wakeArmedMacs[mac] = true
+        wakeTimer.restart()
+        console.log("[BluetoothService] wake window " + mac + " for " +
+                    Math.round(span / 1000) + "s")
+    }
+
+    function _stopWake(mac) {
+        if (mac && root._wakeMac && root._wakeMac !== mac) return
+        if (!root._wakeMac && !wakeTimer.running) return
+        if (root._wakeMac)
+            console.log("[BluetoothService] wake window stopped for " + root._wakeMac)
+        root._wakeMac = ""
+        root._wakeUntil = 0
+        wakeTimer.stop()
     }
 
     // Connected rows — primitive {address, name, icon} for the bar popup.
@@ -170,7 +306,21 @@ Item {
     }
 
     onPoweredChanged: {
-        if (!root.powered) root._cancelConnectRetry(true)
+        if (!root.powered) {
+            root._cancelConnectRetry(true)
+            root._stopWake("")
+            // A radio toggle is a fresh chance to page: re-arm once next time.
+            root._wakeArmedMacs = ({})
+        }
+        // The native registry can enumerate bonded devices while the adapter
+        // is still powering on (enabled=false); _collectDevices then skips the
+        // startup claim, so re-arm it when power actually comes up. The wake
+        // net is re-armed on every power-up (not just at login) so toggling
+        // the radio does not leave an absent speaker unpaged.
+        else {
+            root._armAbsentTrustedAudio()
+            if (root._isAutoConnectPending) autoConnectTimer.restart()
+        }
     }
 
     property var _watchers: []   // per-device Connections, one per member device
@@ -178,7 +328,24 @@ Item {
     Component {
         id: deviceWatchComp
         Connections {
-            function onConnectedChanged()        { root._collectDevices() }
+            // Keep the watched object itself (not just `target`): the
+            // connected-flip handler needs its address/icon to decide whether
+            // this is a trusted audio device worth claiming.
+            property var device: null
+            function onConnectedChanged() {
+                root._collectDevices()
+                if (!device) return
+                if (device.connected) {
+                    // A device that answers pages ends any wake window; the
+                    // claim then opens its audio profiles before it idles out.
+                    if (root._wakeBlockedMac === device.address) root._wakeBlockedMac = ""
+                    delete root._wakeArmedMacs[device.address]   // next absence may arm again
+                    root._stopWake(device.address)
+                    root._ensureAudioProfile(device.address)
+                } else {
+                    root._armWake(device.address, 0)
+                }
+            }
             function onPairedChanged()           { root._collectDevices() }
             function onTrustedChanged()          { root._collectDevices() }
             function onNameChanged()             { root._collectDevices() }
@@ -196,7 +363,7 @@ Item {
         root._collectDevices()
         var devs = Bluetooth.devices.values || []
         for (var j = 0; j < devs.length; j++) {
-            var w = deviceWatchComp.createObject(root, { target: devs[j] })
+            var w = deviceWatchComp.createObject(root, { target: devs[j], device: devs[j] })
             if (w) root._watchers.push(w)
         }
     }
@@ -225,6 +392,16 @@ Item {
         }
         root._parsedDevs = rows
         root._rebuildDevices()
+        // Arm the one-shot startup claim from the event loop (not inline):
+        // _collectDevices can itself be called from _drainQueue's refresh(),
+        // and enqueuing a connect in that stack would re-enter the drain.
+        if (root._isAutoConnectPending && root.powered && rows.length > 0)
+            autoConnectTimer.restart()
+        // After the one-shot claim, arm absent trusted audio devices once per
+        // absence (a late-enumerating list after an adapter power-up is the
+        // common case; the once-per-absence guard lives in the arm pass).
+        else if (root.powered)
+            root._armAbsentTrustedAudio()
         // If the speaker connected on its own during a page-timeout retry pause,
         // drop the pending retry immediately so the UI settles to CONNECTED.
         if (connectRetryTimer.running && root._isConnected(connectRetryTimer.mac))
@@ -434,12 +611,15 @@ Item {
         property string verb: ""
         property string mac: ""
         property int attempt: 0
+        // Claimed by the auto-connect hooks: failures stay out of the GUI's
+        // FAILED state and do not schedule page-timeout retries.
+        property bool isAuto: false
         // A timeout/overflow kill suppresses onDone — without draining here
         // _busy would stay true forever and every later pair/connect/remove
         // from BOTH UIs (popup + settings) would silently no-op (wedged queue).
         onLimit: function (reason) {
             console.log("[BluetoothService] " + actionProc.label + " aborted (" + reason + ")")
-            if (actionProc.verb === "connect" && !root._isConnected(actionProc.mac)
+            if (!actionProc.isAuto && actionProc.verb === "connect" && !root._isConnected(actionProc.mac)
                     && !root._hasQueuedOverride(actionProc.mac))
                 root.connectFailedTo = actionProc.mac
             root._drainQueue()
@@ -463,6 +643,7 @@ Item {
                 // default, so a slow-waking speaker needs a second page attempt.
                 if (ConnectLogic.shouldRetryConnect(actionProc.verb, detail,
                                                     actionProc.attempt, root._maxConnectRetries)
+                        && !actionProc.isAuto
                         && root.powered
                         && !root._isConnected(actionProc.mac)
                         && !root._hasQueuedOverride(actionProc.mac)) {
@@ -472,7 +653,7 @@ Item {
                 // Surface connect failures (br-connection-page-timeout on a
                 // standby speaker looks like a silent no-op otherwise) — the
                 // popup's PAIRED rows and the settings rows read this.
-                if (actionProc.verb === "connect" && !root._isConnected(actionProc.mac)
+                if (!actionProc.isAuto && actionProc.verb === "connect" && !root._isConnected(actionProc.mac)
                         && !root._hasQueuedOverride(actionProc.mac))
                     root.connectFailedTo = actionProc.mac
             }
@@ -543,6 +724,41 @@ Item {
                         " (attempt " + (a + 1) + "/" + (root._maxConnectRetries + 1) + ")")
             root._queue.push({ verb: "connect", mac: m, attempt: a, isSettled: false, settlePasses: 0 })
             root._drainQueue()
+        }
+    }
+
+    // Deferred startup claim (see _collectDevices): interval 0 runs after the
+    // current signal/queue stack unwinds, so _collectDevices never re-enters
+    // _drainQueue.
+    Timer {
+        id: autoConnectTimer
+        interval: 0
+        repeat: false
+        onTriggered: root._autoConnectTrustedAudio()
+    }
+
+    // Bounded paging for a trusted audio device that dropped off a live link
+    // (or was absent at login). One attempt per interval; the queue's own
+    // settle/drain keeps it serialized with scans and user clicks.
+    Timer {
+        id: wakeTimer
+        interval: root._wakeIntervalMs
+        repeat: true
+        onTriggered: {
+            const mac = root._wakeMac
+            if (!mac) { wakeTimer.stop(); return }
+            if (!root.powered || !ConnectLogic.wakeWindowOpen(Date.now(), root._wakeUntil)) {
+                console.log("[BluetoothService] wake window closed for " + mac)
+                root._stopWake(mac)
+                return
+            }
+            if (root._isConnected(mac)) { root._stopWake(mac); return }
+            // A background page must not tear down a discovery scan the user
+            // started (the queue would cancelScan() for it). Next tick retries.
+            if (root.scanning) return
+            if (root._hasPendingConnect(mac) || root._hasQueuedOverride(mac)) return
+            console.log("[BluetoothService] wake retry " + mac)
+            root._enqueue("connect", mac, true)
         }
     }
 
@@ -626,8 +842,23 @@ Item {
         return false
     }
 
-    function _enqueue(verb, mac) {
-        root._queue.push({ verb: verb, mac: mac, attempt: 0, isSettled: false, settlePasses: 0 })
+    // Explicit disconnect wins over anything already queued: FIFO would run a
+    // pending Connect() after the disconnect and silently undo the user, and
+    // the resulting link-up would then clear the wake block.
+    function _dropQueuedConnect(mac) {
+        root._queue = root._queue.filter(function(q) {
+            return !(q.mac === mac && q.verb === "connect")
+        })
+    }
+
+    function _enqueue(verb, mac, isAuto) {
+        // One Connect() per mac at a time: a link-up claim and the wake timer
+        // (or a duplicate property flip) can land in the same tick, and racing
+        // bluetoothctl connects answer br-connection-busy and can tear down the
+        // fresh ACL.
+        if (verb === "connect" && root._hasPendingConnect(mac)) return
+        root._queue.push({ verb: verb, mac: mac, attempt: 0, isSettled: false,
+                           settlePasses: 0, isAuto: !!isAuto })
         if (!root._busy) root._drainQueue()
     }
 
@@ -655,11 +886,16 @@ Item {
         actionProc.verb = next.verb
         actionProc.mac = next.mac
         actionProc.attempt = next.attempt || 0
+        actionProc.isAuto = !!next.isAuto
         actionProc.command = ["bluetoothctl", next.verb, next.mac]
         actionProc.run()
     }
 
     function pair(mac) {
+        if (root._wakeBlockedMac === mac) root._wakeBlockedMac = ""
+        // A fresh pairing starts a fresh absence state (covers devices the
+        // speaker itself forgot, where our remove() never ran).
+        delete root._wakeArmedMacs[mac]
         // Paging during the adapter's own inquiry scan fails the whole verb
         // with br-connection-page-timeout (the radio interleaves inquiry and
         // paging badly on this controller class). The popup's rows stay
@@ -676,6 +912,7 @@ Item {
     }
     function trust(mac)      { root._enqueue("trust", mac) }
     function connect(mac) {
+        if (root._wakeBlockedMac === mac) root._wakeBlockedMac = ""   // user intent overrides
         // Same radio conflict as pair(): a live scan must not overlap the
         // page attempt ("clicks survive live scans" in the popup rows).
         if (root.scanning) root.cancelScan()
@@ -685,12 +922,21 @@ Item {
         root._enqueue("connect", mac)
     }
     function disconnect(mac) {
+        root._wakeBlockedMac = mac
+        root._stopWake(mac)
+        root._dropQueuedConnect(mac)
         root._enqueue("disconnect", mac)
         if (connectRetryTimer.running && connectRetryTimer.mac === mac)
             root._cancelConnectRetry(true)
     }
     function remove(mac) {
         console.log("[BluetoothService] removing " + mac)
+        root._wakeBlockedMac = mac
+        root._stopWake(mac)
+        root._dropQueuedConnect(mac)
+        // Forget also resets the absence state: if this mac is re-paired while
+        // the speaker is off, its failure must be able to open a wake window.
+        delete root._wakeArmedMacs[mac]
         // Forget wipes the slate — a stale failure must not surface as FAILED
         // if this mac is later re-paired.
         if (root.connectFailedTo === mac) root.connectFailedTo = ""

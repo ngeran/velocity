@@ -4,6 +4,9 @@ import {
     shouldRetryConnect,
     radioQuietRemainingMs,
     needsRadioSettle,
+    isAudioIcon,
+    shouldClaimProfile,
+    wakeWindowOpen,
 } from "./bluetooth-connect.mjs"
 
 let n = 0
@@ -75,6 +78,55 @@ ok("shouldRetryConnect falls back safely on bad maxRetries or negative attempt",
 ok("radioQuietRemainingMs falls back to 350ms on non-positive quietMs", () => {
     assert.equal(radioQuietRemainingMs(1100, 1000, 0), 250)
     assert.equal(radioQuietRemainingMs(1100, 1000, -5), 250)
+})
+
+ok("isAudioIcon matches speaker/headset icons only", () => {
+    assert.equal(isAudioIcon("audio-headset"), true)
+    assert.equal(isAudioIcon("audio-card"), true)
+    assert.equal(isAudioIcon("audio-speakers"), true)
+    assert.equal(isAudioIcon("audio/headphones"), true)
+    assert.equal(isAudioIcon("headset"), true)
+    assert.equal(isAudioIcon("headphones"), true)
+    assert.equal(isAudioIcon("speaker"), true)
+    assert.equal(isAudioIcon("input-mouse"), false)
+    assert.equal(isAudioIcon("input-keyboard"), false)
+    assert.equal(isAudioIcon("phone"), false)
+    assert.equal(isAudioIcon(""), false)
+    assert.equal(isAudioIcon(null), false)
+})
+
+ok("shouldClaimProfile requires audio + paired + trusted and no pending claim", () => {
+    assert.equal(shouldClaimProfile(true, true, true, false, 0, 1000, 15000), true)
+    assert.equal(shouldClaimProfile(false, true, true, false, 0, 1000, 15000), false)
+    assert.equal(shouldClaimProfile(true, false, true, false, 0, 1000, 15000), false)
+    assert.equal(shouldClaimProfile(true, true, false, false, 0, 1000, 15000), false)
+    assert.equal(shouldClaimProfile(true, true, true, true, 0, 1000, 15000), false)
+})
+
+ok("shouldClaimProfile rate-limits claims to the window", () => {
+    assert.equal(shouldClaimProfile(true, true, true, false, 1000, 5000, 15000), false)
+    assert.equal(shouldClaimProfile(true, true, true, false, 1000, 16000, 15000), true)
+    // Clock jump backwards re-allows the claim instead of wedging it.
+    assert.equal(shouldClaimProfile(true, true, true, false, 5000, 1000, 15000), true)
+    // Default window when the argument is junk; no prior claim always allows.
+    assert.equal(shouldClaimProfile(true, true, true, false, 1000, 2000, 0), false)
+    assert.equal(shouldClaimProfile(true, true, true, false, 1000, 17000, "bogus"), true)
+    assert.equal(shouldClaimProfile(true, true, true, false, undefined, 1000, 15000), true)
+})
+
+ok("wakeWindowOpen stays open strictly before the deadline", () => {
+    assert.equal(wakeWindowOpen(1000, 2000), true)
+    assert.equal(wakeWindowOpen(1999, 2000), true)
+    assert.equal(wakeWindowOpen(2000, 2000), false)
+    assert.equal(wakeWindowOpen(2001, 2000), false)
+})
+
+ok("wakeWindowOpen fails closed on junk or absent deadlines", () => {
+    assert.equal(wakeWindowOpen(1000, 0), false)
+    assert.equal(wakeWindowOpen(1000, -5), false)
+    assert.equal(wakeWindowOpen(1000, null), false)
+    assert.equal(wakeWindowOpen(1000, undefined), false)
+    assert.equal(wakeWindowOpen(null, 2000), false)
 })
 
 console.log(`bluetooth-connect.test.mjs: ${n} passed`)
