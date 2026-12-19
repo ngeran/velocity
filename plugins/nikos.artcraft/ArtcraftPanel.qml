@@ -8,13 +8,13 @@
 //   PhotoCraft 1.0.0    1.0.0       1.1.0       [UPDATE]
 //   VectorCraft ...     ...         ...         ▓▓▓▓░░ 42% DOWNLOADING
 //   FLAKE-PINNED (1)
-//   mddog      1.5.0    1.6.0       [UPDATE]
+//   rust-anything     6.3.0    6.4.0       [UPDATE]
 //
 // Per-row UPDATE calls ServiceRoot.update(app); UPDATE ALL calls
 // ServiceRoot.updateAll(). Progress comes from progress.json (real download
 // percent, phase-based hash/rebuild), so the rows stay truthful even when the
 // bar restarts during the rebuild.
-// Rows with kind "flake" (pinned as a flake input, e.g. mddog) are UPDATE
+// Rows with kind "flake" (pinned as a flake input, e.g. rust-anything) are UPDATE
 // targets too when versions.json marks them `"updatable": true`: the script
 // rewrites the tag in flake.nix and re-locks it instead of downloading. A flake
 // row without the flag stays check-only (UPDATE BY HAND).

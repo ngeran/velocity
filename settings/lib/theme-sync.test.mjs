@@ -155,6 +155,82 @@ ok(gtk3.includes("@define-color insensitive_fg_color #808080;\n") && gtk3.endsWi
 ok((gtk3.match(/@define-color/g) || []).length === 22, "gtk3 define count")
 ok(!gtk3.includes("window_bg_color") && !gtk4.includes("theme_bg_color"), "gtk dialects do not leak")
 
+// ── opencode ────────────────────────────────────────────────────────────────
+const ocThemeText = T.opencodeTheme(C)
+ok(ocThemeText.endsWith("\n"), "opencode theme trailing newline")
+const ocTheme = JSON.parse(ocThemeText)
+ok(ocTheme.$schema === "https://opencode.ai/theme.json", "opencode theme schema url")
+ok(ocTheme.base.text.base === C.text && ocTheme.base.text.muted === C.textDim,
+   "opencode text base/muted")
+ok(ocTheme.base.text.selection === C.text, "opencode text selection uses foreground")
+ok(ocTheme.base.background.selection === "#004245",
+   "opencode background selection mixes background with primary")
+ok(ocTheme.base.background.base === C.background &&
+   ocTheme.base.background.raised.base === C.surface &&
+   ocTheme.base.background.raised.high === C.surfaceContainer &&
+   ocTheme.base.background.raised.max === C.surfaceVariant,
+   "opencode background + raised surfaces")
+ok(ocTheme.base.text.feedback.error.base === C.error &&
+   ocTheme.base.text.feedback.warning.base === C.warning &&
+   ocTheme.base.text.feedback.success.base === C.success &&
+   ocTheme.base.text.feedback.info.base === C.info,
+   "opencode feedback tokens")
+ok(ocTheme.base.text.action.primary.base === C.primary &&
+   ocTheme.base.text.action.secondary.base === C.secondary &&
+   ocTheme.base.text.action.destructive.base === C.error,
+   "opencode text actions")
+ok(ocTheme.base.syntax.keyword === C.primary && ocTheme.base.syntax.variable === C.accent &&
+   ocTheme.base.syntax.string === C.success && ocTheme.base.syntax.number === C.warning,
+   "opencode syntax mapping")
+ok(ocTheme.base.markdown.heading === C.primary && ocTheme.base.markdown.link === C.secondary &&
+   ocTheme.base.markdown.code === C.success && ocTheme.base.markdown.codeBlock === C.text,
+   "opencode markdown mapping")
+ok(ocTheme.base["@dialog"].background.base === C.surface &&
+   ocTheme.base["@dialog"]["@footer"].text.muted === C.textDim,
+   "opencode dialog tokens")
+ok(ocTheme.base.categorical.includes("blue") && ocTheme.base.categorical.includes("red"),
+   "opencode categorical hues")
+const ocHues = ocTheme.dark.hue
+ok(ocHues.accent === "$hue.blue" && ocHues.interactive === "$hue.blue" &&
+   ocHues.neutral === "$hue.gray", "opencode required semantic hues")
+let ocScalesOk = true
+for (const name of ["gray", "blue", "orange", "purple", "red", "green"]) {
+    const scale = ocHues[name]
+    for (const step of ["100", "200", "300", "400", "500", "600", "700", "800", "900"])
+        if (!scale || !/^#[0-9a-f]{6}$/i.test(scale[step])) ocScalesOk = false
+}
+ok(ocScalesOk, "opencode dark hue scales complete (9 hex steps × 6 hues)")
+ok(ocHues.blue["400"] === C.primary, "opencode hue 400 anchors to palette token")
+const ocBad = T.opencodeTheme(Object.assign({}, C, { background: "junk", primary: "#12" }))
+ok(!ocBad.includes("NaN"), "opencode malformed tokens never emit NaN")
+
+const ocCliIn = JSON.stringify({
+    "$schema": "https://opencode.ai/v2/cli.json",
+    "theme": { "name": "system", "mode": "system", "custom": "keep" },
+    "diffs": { "wrap": "word" },
+    "session": { "sidebar": "auto", "scrollbar": false },
+    "animations": true,
+    "vendor": { "x": 1 }
+}, null, 2)
+const ocCliText = T.opencodeCli(ocCliIn)
+ok(ocCliText.endsWith("\n"), "opencode cli trailing newline")
+const ocCli = JSON.parse(ocCliText)
+ok(ocCli.theme.name === "velocity" && ocCli.theme.mode === "dark",
+   "opencode cli selects managed velocity dark theme")
+ok(ocCli.theme.custom === "keep", "opencode cli preserves unknown theme field")
+ok(ocCli.$schema === "https://opencode.ai/v2/cli.json" && ocCli.diffs.wrap === "word" &&
+   ocCli.session.scrollbar === false && ocCli.animations === true && ocCli.vendor.x === 1,
+   "opencode cli preserves unrelated settings")
+const ocFresh = JSON.parse(T.opencodeCli(""))
+ok(ocFresh.theme.name === "velocity" && ocFresh.theme.mode === "dark" &&
+   Object.keys(ocFresh).length === 1, "opencode cli empty input fallback")
+const ocBroken = JSON.parse(T.opencodeCli("{not json"))
+ok(ocBroken.theme.name === "velocity" && ocBroken.theme.mode === "dark",
+   "opencode cli invalid JSON fallback")
+const ocNonObj = JSON.parse(T.opencodeCli('{"theme":"system","x":1}'))
+ok(ocNonObj.theme.name === "velocity" && ocNonObj.x === 1,
+   "opencode cli replaces non-object theme while preserving siblings")
+
 // ── matugen mapping ─────────────────────────────────────────────────────────
 const D = {
     background: "#000000", surface: "#050505", surfaceVariant: "#0d0d0d",

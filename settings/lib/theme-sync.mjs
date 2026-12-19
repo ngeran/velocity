@@ -345,6 +345,221 @@ export function gtk3ColorsCss(colors) {
         "@define-color text_view_bg " + colors.surface + ";\n"
 }
 
+// ── OpenCode (V2 theme JSON + managed selection in cli.json) ───────────────
+// OpenCode custom themes live at ~/.config/opencode/themes/<name>.json and
+// are selected by `theme.name` in cli.json. We own one fixed theme file
+// ("velocity") and repoint OpenCode at it, so every Velocity theme switch
+// recolors OpenCode like kitty/tmux. The base tree below mirrors OpenCode's
+// built-in V2 theme shape; dark.hue carries the required semantic hue aliases.
+function _rgbHex(hex) {
+    var s = String(hex || "").replace("#", "")
+    if (!/^[0-9a-fA-F]{6}$/.test(s)) return null
+    return [parseInt(s.substring(0, 2), 16), parseInt(s.substring(2, 4), 16), parseInt(s.substring(4, 6), 16)]
+}
+
+function _mixHex(a, b, t) {
+    var x = _rgbHex(a), y = _rgbHex(b)
+    if (!x || !y) return "#000000"
+    var out = "#"
+    for (var i = 0; i < 3; i++) {
+        var v = Math.max(0, Math.min(255, Math.round(x[i] + (y[i] - x[i]) * t)))
+        out += ("0" + v.toString(16)).slice(-2)
+    }
+    return out.toUpperCase()
+}
+
+function _opencodeScale(anchor, colors) {
+    var root = _rgbHex(anchor) ? anchor : "#000000"
+    var light = _rgbHex(colors.text) ? colors.text : "#ffffff"
+    var dark = _rgbHex(colors.background) ? colors.background : "#000000"
+    return {
+        "100": _mixHex(root, light, 0.78),
+        "200": _mixHex(root, light, 0.58),
+        "300": _mixHex(root, light, 0.30),
+        "400": root,
+        "500": _mixHex(root, dark, 0.22),
+        "600": _mixHex(root, dark, 0.45),
+        "700": _mixHex(root, dark, 0.66),
+        "800": _mixHex(root, dark, 0.82),
+        "900": _mixHex(root, dark, 0.93)
+    }
+}
+
+export function opencodeTheme(colors) {
+    var c = colors
+    var primaryAction = {
+        "base": c.primary,
+        "$hovered": c.secondary,
+        "$focused": c.primary,
+        "$selected": c.primary,
+        "$pressed": c.primary,
+        "$disabled": c.textDim
+    }
+    var secondaryAction = {
+        "base": c.secondary,
+        "$hovered": c.text,
+        "$focused": c.primary,
+        "$selected": c.primary,
+        "$pressed": c.primary,
+        "$disabled": c.textDim
+    }
+    var destructiveAction = {
+        "base": c.error,
+        "$hovered": c.error,
+        "$focused": c.error,
+        "$selected": c.error,
+        "$pressed": c.error,
+        "$disabled": c.textDim
+    }
+    var textForm = {
+        "base": c.text,
+        "$hovered": c.primary,
+        "$focused": c.primary,
+        "$pressed": c.primary,
+        "$selected": c.primary,
+        "$disabled": c.textDim
+    }
+    var theme = {
+        "$schema": "https://opencode.ai/theme.json",
+        "base": {
+            "categorical": ["blue", "purple", "green", "orange", "red"],
+            "text": {
+                "base": c.text,
+                "muted": c.textDim,
+                "faint": c.outlineVariant,
+                "selection": c.text,
+                "action": {
+                    "primary": primaryAction,
+                    "secondary": secondaryAction,
+                    "destructive": destructiveAction
+                },
+                "formfield": textForm,
+                "feedback": {
+                    "error": { "base": c.error },
+                    "warning": { "base": c.warning },
+                    "success": { "base": c.success },
+                    "info": { "base": c.info }
+                }
+            },
+            "background": {
+                "base": c.background,
+                "selection": _mixHex(c.background, c.primary, 0.30),
+                "raised": {
+                    "base": c.surface,
+                    "high": c.surfaceContainer,
+                    "max": c.surfaceVariant
+                },
+                "action": {
+                    "primary": primaryAction,
+                    "secondary": secondaryAction,
+                    "destructive": destructiveAction
+                },
+                "formfield": {
+                    "base": c.surfaceContainer,
+                    "$hovered": c.surfaceVariant,
+                    "$focused": c.surfaceVariant,
+                    "$pressed": c.surfaceVariant,
+                    "$selected": c.surfaceVariant,
+                    "$disabled": c.surface
+                },
+                "feedback": {
+                    "error": { "base": c.background },
+                    "warning": { "base": c.background },
+                    "success": { "base": c.background },
+                    "info": { "base": c.background }
+                }
+            },
+            "border": { "base": c.border },
+            "scrollbar": { "base": c.outline },
+            "diff": {
+                "text": {
+                    "added": c.success,
+                    "removed": c.error,
+                    "context": c.textDim,
+                    "hunkHeader": c.secondary
+                },
+                "background": {
+                    "added": c.surfaceContainer,
+                    "removed": c.surface,
+                    "context": c.background
+                },
+                "highlight": { "added": c.success, "removed": c.error },
+                "lineNumber": {
+                    "text": c.textDim,
+                    "background": { "added": c.surfaceContainer, "removed": c.surface }
+                }
+            },
+            "syntax": {
+                "comment": c.textDim,
+                "keyword": c.primary,
+                "function": c.secondary,
+                "variable": c.accent,
+                "string": c.success,
+                "number": c.warning,
+                "type": c.primary,
+                "operator": c.info,
+                "punctuation": c.text
+            },
+            "markdown": {
+                "text": c.text,
+                "heading": c.primary,
+                "link": c.secondary,
+                "linkText": c.info,
+                "code": c.success,
+                "blockQuote": c.warning,
+                "emphasis": c.warning,
+                "strong": c.warning,
+                "horizontalRule": c.textDim,
+                "listItem": c.primary,
+                "listEnumeration": c.secondary,
+                "image": c.primary,
+                "imageText": c.info,
+                "codeBlock": c.text
+            },
+            "@dialog": {
+                "background": {
+                    "base": c.surface,
+                    "action": {
+                        "primary": { "$hovered": c.surfaceContainer },
+                        "secondary": { "$hovered": c.surfaceContainer }
+                    }
+                },
+                "@footer": { "text": { "muted": c.textDim } }
+            }
+        },
+        "dark": {
+            "hue": {
+                "gray": _opencodeScale(c.textDim, c),
+                "blue": _opencodeScale(c.primary, c),
+                "orange": _opencodeScale(c.warning, c),
+                "purple": _opencodeScale(c.accent, c),
+                "red": _opencodeScale(c.error, c),
+                "green": _opencodeScale(c.success, c),
+                "accent": "$hue.blue",
+                "interactive": "$hue.blue",
+                "neutral": "$hue.gray"
+            }
+        }
+    }
+    return JSON.stringify(theme, null, 2) + "\n"
+}
+
+// cli.json — preserve every unrelated setting; only select the managed theme.
+// Empty/invalid input yields a minimal fresh object rather than failing.
+export function opencodeCli(existingText) {
+    var obj = {}
+    try {
+        var parsed = JSON.parse(String(existingText || ""))
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) obj = parsed
+    } catch (e) { /* absent/invalid config → fresh */ }
+    var theme = (obj.theme && typeof obj.theme === "object" && !Array.isArray(obj.theme))
+        ? obj.theme : {}
+    theme.name = "velocity"
+    theme.mode = "dark"
+    obj.theme = theme
+    return JSON.stringify(obj, null, 2) + "\n"
+}
+
 // ── dominant color (P5.3/5: matugen 4.x source-color pre-step) ──────────────
 // matugen 4.x picks the source color from an image INTERACTIVELY (arrow-key
 // picker; "IO error: not a terminal" headless — the bar has no TTY ever), so

@@ -1052,6 +1052,102 @@ Item {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // opencode: managed V2 theme file + cli.json selection. The cli write is a
+    // read-modify-write (preserve diffs/session/etc), so the read is a bounded
+    // one-shot; latest-wins queueing applies the newest palette safely.
+    // -------------------------------------------------------------------------
+    property var _opencodeReadJob: null
+    property var _opencodeQueuedJob: null
+    property var _opencodeCliReader: BoundedProcess {
+        timeoutMs: 3000
+        maxBytes: 65536
+        command: []
+        onDone: function(out, err, code) {
+            var job = themeService._opencodeReadJob
+            if (!job) return
+            if (code !== 0) {
+                console.error("[ThemeService] opencode cli read failed (exit " + code + "): " +
+                              String(err).trim())
+                job.fail()
+                return
+            }
+            // One job owns both writes: the active marker stays set until both
+            // settle, so an older palette can never overwrite a newer one.
+            themeService._atomicWrite(
+                themeService.homeDir + "/.config/opencode/themes/velocity.json",
+                ThemeSync.opencodeTheme(job.colors), job.done)
+            themeService._atomicWrite(
+                themeService.homeDir + "/.config/opencode/cli.json",
+                ThemeSync.opencodeCli(out), job.done)
+        }
+        onLimit: function(reason) {
+            var job = themeService._opencodeReadJob
+            if (job) job.fail()
+            else themeService._startQueuedOpencode()
+        }
+    }
+    property var _opencodeReloadProc: BoundedProcess {
+        timeoutMs: 5000
+        maxBytes: 8192
+        command: ["opencode", "reload"]
+        onDone: function(out, err, code) {
+            if (code !== 0)
+                console.error("[ThemeService] opencode reload failed (exit " + code + "): " +
+                              String(err).trim())
+        }
+        onLimit: function(reason) {
+            console.error("[ThemeService] opencode reload " + reason)
+        }
+    }
+
+    function _startQueuedOpencode() {
+        if (themeService._opencodeReadJob) return
+        var next = themeService._opencodeQueuedJob
+        themeService._opencodeQueuedJob = null
+        if (!next) return
+        themeService._opencodeReadJob = next
+        themeService._opencodeCliReader.command = ["sh", "-c",
+            'if [ -f "$1" ]; then cat "$1"; else exit 0; fi', "sh",
+            themeService.homeDir + "/.config/opencode/cli.json"]
+        themeService._opencodeCliReader.run()
+    }
+
+    function _syncOpencode(colors) {
+        var state = { pending: 2, failed: false, abandoned: false }
+        function complete() {
+            if (state.abandoned) return
+            themeService._markSyncer("opencode", !state.failed,
+                                     state.failed ? "sync failed" : "")
+            if (!state.failed) themeService._opencodeReloadProc.run()
+            themeService._opencodeReadJob = null
+            themeService._startQueuedOpencode()
+        }
+        function done(ok) {
+            if (state.abandoned) return
+            if (!ok) state.failed = true
+            state.pending -= 1
+            if (state.pending === 0) complete()
+        }
+        function fail() {
+            if (state.abandoned) return
+            state.failed = true
+            state.pending = 0
+            complete()
+        }
+        function abandon() {
+            state.abandoned = true
+        }
+        var job = { colors: colors, done: done, fail: fail, abandon: abandon }
+        if (themeService._opencodeReadJob) {
+            if (themeService._opencodeQueuedJob) themeService._opencodeQueuedJob.abandon()
+            themeService._opencodeQueuedJob = job
+        } else {
+            themeService._opencodeQueuedJob = job
+            themeService._startQueuedOpencode()
+        }
+    }
+
     // Registry — add a target by appending {key, fn}.
     property var _syncers: [
         { key: "ghostty",  fn: function(c) { themeService._syncGhostty(c) } },
@@ -1059,6 +1155,7 @@ Item {
         { key: "tmux",     fn: function(c) { themeService._syncTmux(c) } },
         { key: "hyprlock", fn: function(c) { themeService._syncHyprlock(c) } },
         { key: "nvim",     fn: function(c) { themeService._syncNvim(c) } },
+        { key: "opencode", fn: function(c) { themeService._syncOpencode(c) } },
         { key: "rofi",     fn: function(c) { themeService._syncRofi(c) } },
         { key: "gtk",      fn: function(c) { themeService._syncGtk(c) } },
         { key: "btop",     fn: function(c) { themeService._syncBtop(c) } }

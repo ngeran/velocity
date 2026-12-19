@@ -70,26 +70,26 @@ ok("rowState prefers live progress over status", () => {
     assert.equal(rowState({ app: "x", state: "waiting" }, {}), "waiting")
     assert.equal(rowState({ app: "x", state: "error" }, {}), "error")
     // A finished run does not override a newer "current" from status.json…
-    assert.equal(rowState({ app: "mddog", state: "current" },
-        { apps: { mddog: { phase: "error" } } }), "current")
+    assert.equal(rowState({ app: "rust-anything", state: "current" },
+        { apps: { "rust-anything": { phase: "error" } } }), "current")
     // …but a live run always does.
-    assert.equal(rowState({ app: "mddog", state: "current" },
-        { running: true, apps: { mddog: { phase: "error" } } }), "retry")
+    assert.equal(rowState({ app: "rust-anything", state: "current" },
+        { running: true, apps: { "rust-anything": { phase: "error" } } }), "retry")
 })
 
 ok("a finished failure stops showing once the apps it named read current", () => {
-    const failed = { error: "rebuild failed", apps: { mddog: { phase: "error" } } }
+    const failed = { error: "rebuild failed", apps: { "rust-anything": { phase: "error" } } }
     assert.equal(errorText({}, {}), "")
-    assert.equal(errorText({ apps: [{ app: "mddog", state: "outdated" }] }, failed), "rebuild failed")
-    assert.equal(errorText({ apps: [{ app: "mddog", state: "current" }] }, failed), "")
+    assert.equal(errorText({ apps: [{ app: "rust-anything", state: "outdated" }] }, failed), "rebuild failed")
+    assert.equal(errorText({ apps: [{ app: "rust-anything", state: "current" }] }, failed), "")
     // A live run reports through its row, not the banner.
-    assert.equal(errorText({ apps: [{ app: "mddog", state: "outdated" }] },
+    assert.equal(errorText({ apps: [{ app: "rust-anything", state: "outdated" }] },
         { ...failed, running: true }), "")
     // No status to judge against: stay loud.
     assert.equal(errorText({}, failed), "rebuild failed")
     // A run that named nothing (it never started) has nothing to retire it:
     // it stays until the next run replaces the file.
-    assert.equal(errorText({ apps: [{ app: "mddog", state: "current" }] },
+    assert.equal(errorText({ apps: [{ app: "rust-anything", state: "current" }] },
         { error: "upgrade did not start", apps: {} }), "upgrade did not start")
     // A named app status.json does not know is not evidence of a fix.
     assert.equal(errorText({ apps: [{ app: "other", state: "current" }] }, failed), "rebuild failed")
@@ -125,21 +125,21 @@ ok("percent helpers clamp", () => {
 
 ok("normalizeApp keeps kind (appimage by default)", () => {
     assert.equal(normalizeApp({ app: "photocraft" }).kind, "appimage")
-    assert.equal(normalizeApp({ app: "mddog", kind: "flake" }).kind, "flake")
-    assert.equal(normalizeStatus({ apps: [{ app: "mddog", kind: "flake" }] }).apps[0].kind, "flake")
+    assert.equal(normalizeApp({ app: "rust-anything", kind: "flake" }).kind, "flake")
+    assert.equal(normalizeStatus({ apps: [{ app: "rust-anything", kind: "flake" }] }).apps[0].kind, "flake")
 })
 
 ok("a row is an update target only when it is marked updatable", () => {
     // Older status.json / a flake pin with no update path: still UPDATE BY HAND.
-    const manualFlake = { app: "mddog", kind: "flake", state: "outdated" }
+    const manualFlake = { app: "rust-anything", kind: "flake", state: "outdated" }
     assert.equal(rowState(manualFlake, {}), "manual")
     assert.equal(canUpgrade(manualFlake), false)
-    // versions.json marks mddog updatable -> artcraft-upgrade rewrites its tag.
-    const flake = { app: "mddog", kind: "flake", updatable: true, state: "outdated" }
+    // versions.json marks rust-anything updatable -> artcraft-upgrade rewrites its tag.
+    const flake = { app: "rust-anything", kind: "flake", updatable: true, state: "outdated" }
     assert.equal(rowState(flake, {}), "update")
     assert.equal(canUpgrade(flake), true)
-    assert.equal(rowState({ app: "mddog", kind: "flake", updatable: true, state: "current" }, {}), "current")
-    assert.equal(rowState({ app: "mddog", kind: "flake", updatable: true, state: "error" }, {}), "error")
+    assert.equal(rowState({ app: "rust-anything", kind: "flake", updatable: true, state: "current" }, {}), "current")
+    assert.equal(rowState({ app: "rust-anything", kind: "flake", updatable: true, state: "error" }, {}), "error")
     assert.equal(rowState({ app: "photocraft", state: "outdated" }, {}), "update")
     assert.equal(canUpgrade({ app: "photocraft", state: "outdated" }), true)
     // The flag wins over the kind default in both directions.
@@ -149,29 +149,29 @@ ok("a row is an update target only when it is marked updatable", () => {
 ok("sections group rows by kind in a fixed order, empty kinds left out", () => {
     const apps = [
         { app: "photocraft" },
-        { app: "mddog", kind: "flake" },
+        { app: "rust-anything", kind: "flake" },
         { app: "vectorcraft" }
     ];
     const s = sections(apps);
     assert.deepEqual(s.map(x => x.title), ["APPLICATIONS", "FLAKE-PINNED"]);
     assert.deepEqual(s.map(x => x.kind), ["appimage", "flake"]);
     assert.deepEqual(s[0].apps.map(x => x.app), ["photocraft", "vectorcraft"]);
-    assert.deepEqual(s[1].apps.map(x => x.app), ["mddog"]);
+    assert.deepEqual(s[1].apps.map(x => x.app), ["rust-anything"]);
     assert.deepEqual(sections([]), []);
     assert.deepEqual(sections(null), []);
-    assert.deepEqual(sections([{ app: "mddog", kind: "flake" }]).map(x => x.title), ["FLAKE-PINNED"]);
+    assert.deepEqual(sections([{ app: "rust-anything", kind: "flake" }]).map(x => x.title), ["FLAKE-PINNED"]);
     // A kind nobody has titled yet still gets its own section, after the known ones.
     const extra = sections([
         { app: "zeta", kind: "zeta" },
         { app: "alpha", kind: "alpha" },
-        { app: "mddog", kind: "flake" }
+        { app: "rust-anything", kind: "flake" }
     ]);
     assert.deepEqual(extra.map(x => x.title), ["FLAKE-PINNED", "ALPHA", "ZETA"]);
     // A kind spelled like an Object member is still just a kind.
     const odd = sections([{ app: "x", kind: "constructor" }, { app: "y", kind: "__proto__" }]);
     assert.deepEqual(odd.map(x => x.title), ["__PROTO__", "CONSTRUCTOR"]);
     // normalizeApp is idempotent: the panel feeds it rows it already normalized.
-    const once = normalizeApp({ app: "mddog", kind: "flake", state: "outdated" });
+    const once = normalizeApp({ app: "rust-anything", kind: "flake", state: "outdated" });
     assert.deepEqual(normalizeApp(once), once);
 })
 

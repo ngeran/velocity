@@ -46,7 +46,7 @@ function clampPct(v) {
 function normalizeApp(raw) {
     const a = obj(raw);
     // kind: "appimage" (default): built from versions.json, UPDATE downloads it.
-    //       "flake": pinned as a flake input (mddog), UPDATE rewrites its tag.
+    //       "flake": pinned as a flake input (rust-anything), UPDATE rewrites its tag.
     // updatable: whether artcraft-upgrade may act on the row. It comes from
     // versions.json through artcraft-check and the script reads the same flag;
     // a flake row without it (older status.json included) stays check-only.
