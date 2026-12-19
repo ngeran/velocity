@@ -204,6 +204,65 @@ ok(ocHues.blue["400"] === C.primary, "opencode hue 400 anchors to palette token"
 const ocBad = T.opencodeTheme(Object.assign({}, C, { background: "junk", primary: "#12" }))
 ok(!ocBad.includes("NaN"), "opencode malformed tokens never emit NaN")
 
+// Fills and labels are separate tokens: OpenCode paints background.action.*
+// behind text.action.*, so every filled state must be readable — both with
+// its own label and with plain text (the primary hover fill doubles as the
+// generic hover backdrop under ordinary rows).
+function ocContrast(a, b) {
+    const lum = (hex) => {
+        const rgb = [1, 3, 5].map((i) => parseInt(hex.substring(i, i + 2), 16) / 255)
+            .map((s) => (s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)))
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+    }
+    const x = lum(a), y = lum(b)
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+const ocActionStates = ["$hovered", "$focused", "$selected", "$pressed", "$disabled"]
+let ocRestOk = true, ocPairOk = true, ocPlainOk = true, ocDiffOk = true
+for (const v of ["primary", "secondary", "destructive"]) {
+    const bg = ocTheme.base.background.action[v], fg = ocTheme.base.text.action[v]
+    if (bg.base !== "transparent") ocRestOk = false
+    for (const s of ocActionStates) {
+        if (bg[s] !== "transparent" && bg[s] === fg[s]) ocDiffOk = false
+        if (bg[s] !== "transparent" && ocContrast(fg[s], bg[s]) < 4.5) ocPairOk = false
+        if (bg[s] !== "transparent" && ocContrast(C.text, bg[s]) < 4.5) ocPlainOk = false
+    }
+}
+ok(ocRestOk, "opencode action fills are transparent at rest")
+ok(ocDiffOk, "opencode action label never equals its fill")
+ok(ocPairOk, "opencode action labels reach 4.5:1 on their fill")
+ok(ocPlainOk, "opencode action fills stay readable under plain text")
+ok(ocTheme.base.text.action.primary.$selected === C.primary, "opencode selected label keeps accent colour")
+ok(ocTheme.base["@dialog"].text.action.primary.$hovered === C.text &&
+    ocContrast(C.text, C.surfaceContainer) >= 4.5,
+    "opencode dialog hover label contrasts with its hover fill")
+// An accent that is already readable under the palette's text is kept untouched.
+const ocDarkAccent = JSON.parse(T.opencodeTheme(Object.assign({}, C, { primary: "#343d41" })))
+ok(ocDarkAccent.base.background.action.primary.$focused === "#343d41",
+    "opencode readable accent is not dimmed")
+// The same rules hold on a light palette.
+const ocLightPalette = Object.assign({}, C, {
+    background: "#ffffff", surface: "#ffffff", surfaceVariant: "#f0f0f0",
+    surfaceContainer: "#e8e8e8", text: "#111111", textDim: "#666666"
+})
+const ocLight = JSON.parse(T.opencodeTheme(ocLightPalette))
+let ocLightOk = true
+for (const v of ["primary", "destructive"]) {
+    const bg = ocLight.base.background.action[v], fg = ocLight.base.text.action[v]
+    for (const s of ["$hovered", "$focused", "$pressed"])
+        if (ocContrast(fg[s], bg[s]) < 4.5 || ocContrast(ocLightPalette.text, bg[s]) < 4.5) ocLightOk = false
+}
+ok(ocLightOk, "opencode action pairs stay readable on a light palette")
+// Degenerate palette (grey on grey): the most readable label wins and nothing breaks.
+const ocDegeneratePalette = Object.assign({}, C, { text: "#777777", primary: "#555555" })
+const ocDegenerate = JSON.parse(T.opencodeTheme(ocDegeneratePalette))
+const ocDegenerateFill = ocDegenerate.base.background.action.primary.$focused
+ok(/^#[0-9a-f]{6}$/i.test(ocDegenerateFill) &&
+    ocContrast(ocDegenerate.base.text.action.primary.$focused, ocDegenerateFill) >= 4.5,
+    "opencode degenerate palette still picks a readable label")
+ok(!T.opencodeTheme(Object.assign({}, C, { text: "junk", primary: "#zz", error: "" })).includes("NaN"),
+    "opencode unusable accents never emit NaN")
+
 const ocCliIn = JSON.stringify({
     "$schema": "https://opencode.ai/v2/cli.json",
     "theme": { "name": "system", "mode": "system", "custom": "keep" },

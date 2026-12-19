@@ -385,14 +385,74 @@ function _opencodeScale(anchor, colors) {
     }
 }
 
+// OpenCode paints `background.action.<variant>.<state>` BEHIND
+// `text.action.<variant>.<state>`. Sharing one object between the two slots
+// makes every filled button a blank block, so fills get their own values: an
+// accent the palette's text cannot read is dimmed toward the background
+// until it reaches WCAG AA (4.5:1), and a label sitting on a fill is
+// whichever of the palette's text / background colours reads best on it.
+function _luminance(hex) {
+    var rgb = _rgbHex(hex)
+    if (!rgb) return 0
+    var weights = [0.2126, 0.7152, 0.0722]
+    var lum = 0
+    for (var i = 0; i < 3; i++) {
+        var s = rgb[i] / 255
+        lum += (s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)) * weights[i]
+    }
+    return lum
+}
+
+function _contrast(a, b) {
+    var x = _luminance(a), y = _luminance(b)
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+
+function _actionFill(accent, colors) {
+    if (!_rgbHex(accent)) return "transparent"
+    if (_contrast(colors.text, accent) >= 4.5) return accent
+    var dark = _rgbHex(colors.background) ? colors.background : "#000000"
+    for (var t = 0.05; t < 1; t += 0.05) {
+        var fill = _mixHex(accent, dark, t)
+        if (_contrast(colors.text, fill) >= 4.5) return fill
+    }
+    return dark
+}
+
+function _labelOn(fill, colors) {
+    var candidates = [colors.text, colors.background, "#000000", "#ffffff"]
+    var best = null
+    for (var i = 0; i < candidates.length; i++) {
+        var cand = candidates[i]
+        if (!_rgbHex(cand)) continue
+        if (_contrast(cand, fill) >= 4.5) return cand
+        if (best === null || _contrast(cand, fill) > _contrast(best, fill)) best = cand
+    }
+    return best === null ? colors.text : best
+}
+
+function _actionBackground(fill, hovered) {
+    return {
+        "base": "transparent",
+        "$hovered": hovered,
+        "$focused": fill,
+        "$selected": "transparent",
+        "$pressed": fill,
+        "$disabled": "transparent"
+    }
+}
+
 export function opencodeTheme(colors) {
     var c = colors
+    var primaryFill = _actionFill(c.primary, c)
+    var hoverFill = _actionFill(c.secondary, c)
+    var destructiveFill = _actionFill(c.error, c)
     var primaryAction = {
         "base": c.primary,
-        "$hovered": c.secondary,
-        "$focused": c.primary,
+        "$hovered": _labelOn(hoverFill, c),
+        "$focused": _labelOn(primaryFill, c),
         "$selected": c.primary,
-        "$pressed": c.primary,
+        "$pressed": _labelOn(primaryFill, c),
         "$disabled": c.textDim
     }
     var secondaryAction = {
@@ -405,10 +465,10 @@ export function opencodeTheme(colors) {
     }
     var destructiveAction = {
         "base": c.error,
-        "$hovered": c.error,
-        "$focused": c.error,
+        "$hovered": _labelOn(destructiveFill, c),
+        "$focused": _labelOn(destructiveFill, c),
         "$selected": c.error,
-        "$pressed": c.error,
+        "$pressed": _labelOn(destructiveFill, c),
         "$disabled": c.textDim
     }
     var textForm = {
@@ -450,9 +510,9 @@ export function opencodeTheme(colors) {
                     "max": c.surfaceVariant
                 },
                 "action": {
-                    "primary": primaryAction,
-                    "secondary": secondaryAction,
-                    "destructive": destructiveAction
+                    "primary": _actionBackground(primaryFill, hoverFill),
+                    "secondary": _actionBackground("transparent", "transparent"),
+                    "destructive": _actionBackground(destructiveFill, destructiveFill)
                 },
                 "formfield": {
                     "base": c.surfaceContainer,
@@ -522,6 +582,12 @@ export function opencodeTheme(colors) {
                     "action": {
                         "primary": { "$hovered": c.surfaceContainer },
                         "secondary": { "$hovered": c.surfaceContainer }
+                    }
+                },
+                "text": {
+                    "action": {
+                        "primary": { "$hovered": _labelOn(c.surfaceContainer, c) },
+                        "secondary": { "$hovered": _labelOn(c.surfaceContainer, c) }
                     }
                 },
                 "@footer": { "text": { "muted": c.textDim } }
