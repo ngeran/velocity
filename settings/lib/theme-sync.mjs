@@ -284,8 +284,8 @@ export function btopTheme(colors) {
 }
 
 // GTK4/libadwaita: the `window_*` / `view_*` / `accent_*` names libadwaita
-// widgets read. GTK3 ignores this dialect (it uses the `theme_*` names below),
-// which is why the two roots get DIFFERENT content.
+// widgets read. GTK3 reads them too under a named-color theme (adw-gtk3), but
+// only GTK3 needs the `theme_*` names, so the two roots get DIFFERENT content.
 export function gtk4ColorsCss(colors) {
     return "/* Managed by QuickShell ThemeService — do not edit. */\n" +
         "@define-color window_bg_color " + colors.background + ";\n" +
@@ -317,8 +317,11 @@ export function gtk4ColorsCss(colors) {
         "@define-color insensitive_fg_color " + colors.textDim + ";\n"
 }
 
-// GTK3 (Adwaita): the `theme_*` names GTK3 widgets actually read. The GTK4
-// `window_*` dialect above is ignored here; both roots need their own file.
+// GTK3: both dialects, because what GTK3 paints depends on the theme.
+// adw-gtk3's rules use the libadwaita `window_*` names and read overrides;
+// Adwaita's rules use literal colors and ignore both — there only Chromium
+// benefits, because it looks the legacy `theme_*` names up itself.
+// `sidebar_backdrop_color` is adw-gtk3's name for an unfocused sidebar.
 export function gtk3ColorsCss(colors) {
     return "/* Managed by QuickShell ThemeService — do not edit. */\n" +
         "@define-color theme_fg_color " + colors.text + ";\n" +
@@ -342,7 +345,30 @@ export function gtk3ColorsCss(colors) {
         "@define-color error_color " + colors.error + ";\n" +
         "@define-color success_color " + colors.success + ";\n" +
         "@define-color content_view_bg " + colors.surface + ";\n" +
-        "@define-color text_view_bg " + colors.surface + ";\n"
+        "@define-color text_view_bg " + colors.surface + ";\n" +
+        "@define-color window_bg_color " + colors.background + ";\n" +
+        "@define-color window_fg_color " + colors.text + ";\n" +
+        "@define-color view_bg_color " + colors.surface + ";\n" +
+        "@define-color view_fg_color " + colors.text + ";\n" +
+        "@define-color headerbar_bg_color " + colors.background + ";\n" +
+        "@define-color headerbar_fg_color " + colors.text + ";\n" +
+        "@define-color sidebar_bg_color " + colors.surface + ";\n" +
+        "@define-color sidebar_fg_color " + colors.text + ";\n" +
+        "@define-color sidebar_backdrop_color " + colors.background + ";\n" +
+        "@define-color dialog_bg_color " + colors.surface + ";\n" +
+        "@define-color dialog_fg_color " + colors.text + ";\n" +
+        "@define-color card_bg_color " + colors.surfaceContainer + ";\n" +
+        "@define-color card_fg_color " + colors.text + ";\n" +
+        "@define-color popover_bg_color " + colors.surface + ";\n" +
+        "@define-color popover_fg_color " + colors.text + ";\n" +
+        "@define-color accent_color " + colors.primary + ";\n" +
+        "@define-color accent_bg_color " + colors.primary + ";\n" +
+        "@define-color accent_fg_color " + colors.background + ";\n" +
+        "@define-color destructive_color " + colors.error + ";\n" +
+        "@define-color destructive_bg_color " + colors.error + ";\n" +
+        "@define-color success_bg_color " + colors.success + ";\n" +
+        "@define-color warning_bg_color " + colors.warning + ";\n" +
+        "@define-color error_bg_color " + colors.error + ";\n"
 }
 
 // ── OpenCode (V2 theme JSON + managed selection in cli.json) ───────────────

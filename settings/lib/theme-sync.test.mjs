@@ -137,7 +137,9 @@ ok((bt.match(/^theme\[/gm) || []).length === 48, "btop key count (line-anchored;
 
 // ── gtk ─────────────────────────────────────────────────────────────────────
 // GTK4/libadwaita and GTK3 use different named-color dialects; the service
-// writes each to its own root (gtk.css is GTK's user-CSS entry point).
+// writes each to its own root (gtk.css is GTK's user-CSS entry point). The
+// GTK3 file carries both: adw-gtk3's rules read the libadwaita names, Chromium
+// looks the legacy `theme_*` ones up itself.
 const gtk4 = T.gtk4ColorsCss(C)
 ok(gtk4.startsWith("/* Managed by QuickShell ThemeService — do not edit. */\n"), "gtk4 css header")
 ok(gtk4.includes("@define-color card_bg_color #161616;\n"), "gtk4 card = surfaceContainer")
@@ -151,9 +153,63 @@ ok(gtk3.includes("@define-color theme_bg_color #000000;\n"), "gtk3 theme_bg = ba
 ok(gtk3.includes("@define-color theme_base_color #0a0a0a;\n"), "gtk3 theme_base = surface")
 ok(gtk3.includes("@define-color theme_selected_bg_color #00dce5;\n"), "gtk3 selected_bg = primary")
 ok(gtk3.includes("@define-color theme_selected_fg_color #000000;\n"), "gtk3 selected_fg = background")
-ok(gtk3.includes("@define-color insensitive_fg_color #808080;\n") && gtk3.endsWith("\n"), "gtk3 last line + newline")
-ok((gtk3.match(/@define-color/g) || []).length === 22, "gtk3 define count")
-ok(!gtk3.includes("window_bg_color") && !gtk4.includes("theme_bg_color"), "gtk dialects do not leak")
+ok(gtk3.includes("@define-color insensitive_fg_color #808080;\n"), "gtk3 insensitive_fg = textDim")
+ok(gtk3.includes("@define-color window_bg_color #000000;\n"), "gtk3 window_bg = background (adw-gtk3)")
+ok(gtk3.includes("@define-color card_bg_color #161616;\n"), "gtk3 card = surfaceContainer")
+ok(gtk3.includes("@define-color sidebar_backdrop_color #000000;\n"), "gtk3 unfocused sidebar = background")
+ok(gtk3.endsWith("@define-color error_bg_color #f44336;\n"), "gtk3 last line + newline")
+ok((gtk3.match(/@define-color/g) || []).length === 45, "gtk3 define count")
+const gtk3Names = [...gtk3.matchAll(/@define-color (\w+) /g)].map(m => m[1])
+ok(new Set(gtk3Names).size === 45, "gtk3 names are unique")
+ok(!gtk4.includes("theme_bg_color"), "gtk4 stays libadwaita-only")
+eq(gtk3,
+    "/* Managed by QuickShell ThemeService — do not edit. */\n" +
+    "@define-color theme_fg_color #e0e0e0;\n" +
+    "@define-color theme_text_color #e0e0e0;\n" +
+    "@define-color theme_bg_color #000000;\n" +
+    "@define-color theme_base_color #0a0a0a;\n" +
+    "@define-color theme_selected_bg_color #00dce5;\n" +
+    "@define-color theme_selected_fg_color #000000;\n" +
+    "@define-color insensitive_bg_color #111111;\n" +
+    "@define-color insensitive_fg_color #808080;\n" +
+    "@define-color insensitive_base_color #0a0a0a;\n" +
+    "@define-color theme_unfocused_fg_color #808080;\n" +
+    "@define-color theme_unfocused_text_color #e0e0e0;\n" +
+    "@define-color theme_unfocused_bg_color #000000;\n" +
+    "@define-color theme_unfocused_base_color #0a0a0a;\n" +
+    "@define-color theme_unfocused_selected_bg_color #00dce5;\n" +
+    "@define-color theme_unfocused_selected_fg_color #000000;\n" +
+    "@define-color borders #222222;\n" +
+    "@define-color unfocused_borders #222222;\n" +
+    "@define-color warning_color #ff9800;\n" +
+    "@define-color error_color #f44336;\n" +
+    "@define-color success_color #4caf50;\n" +
+    "@define-color content_view_bg #0a0a0a;\n" +
+    "@define-color text_view_bg #0a0a0a;\n" +
+    "@define-color window_bg_color #000000;\n" +
+    "@define-color window_fg_color #e0e0e0;\n" +
+    "@define-color view_bg_color #0a0a0a;\n" +
+    "@define-color view_fg_color #e0e0e0;\n" +
+    "@define-color headerbar_bg_color #000000;\n" +
+    "@define-color headerbar_fg_color #e0e0e0;\n" +
+    "@define-color sidebar_bg_color #0a0a0a;\n" +
+    "@define-color sidebar_fg_color #e0e0e0;\n" +
+    "@define-color sidebar_backdrop_color #000000;\n" +
+    "@define-color dialog_bg_color #0a0a0a;\n" +
+    "@define-color dialog_fg_color #e0e0e0;\n" +
+    "@define-color card_bg_color #161616;\n" +
+    "@define-color card_fg_color #e0e0e0;\n" +
+    "@define-color popover_bg_color #0a0a0a;\n" +
+    "@define-color popover_fg_color #e0e0e0;\n" +
+    "@define-color accent_color #00dce5;\n" +
+    "@define-color accent_bg_color #00dce5;\n" +
+    "@define-color accent_fg_color #000000;\n" +
+    "@define-color destructive_color #f44336;\n" +
+    "@define-color destructive_bg_color #f44336;\n" +
+    "@define-color success_bg_color #4caf50;\n" +
+    "@define-color warning_bg_color #ff9800;\n" +
+    "@define-color error_bg_color #f44336;\n",
+    "gtk3 css exact")
 
 // ── opencode ────────────────────────────────────────────────────────────────
 const ocThemeText = T.opencodeTheme(C)
