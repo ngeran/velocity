@@ -1,15 +1,16 @@
 // =============================================================================
-// HudConfig.qml — FIXED instrument-cluster tokens for the HUD dashboard chrome
+// HudConfig.qml — instrument-cluster tokens for the HUD dashboard chrome
 // =============================================================================
-// The approved "NixOS Telemetry & Instrument Cluster" look (the consolidated
-// dashboard rework) is deliberately theme-INDEPENDENT: obsidian panels locked
-// to pure black (QD-OLED doctrine) with amber/cyan telemetry accents, exactly
-// like the mock. This is NOT part of the theme engine on purpose — ThemeConfig
-// stays the user-theme SSOT (its schema is shared with theme-ingest.mjs), and
-// ControlConfig's accents are theme-derived aliases. HUD surfaces read HERE.
+// The HUD follows the theme (owner decision, 2026-12-24): every colour here is
+// a ThemeConfig token or a tint of one, so the chrome, the SYS INFO cards and
+// the Core cluster move with the palette — cross-fade included — and sit
+// under the OLED SAFE clamp by construction (text ≤ 0.70, textDim ≤ 0.25,
+// hairlines ≤ 3 %). Nothing is pasted: the mock's fixed amber / cyan / slate
+// literals are gone.
 //
-// Non-HUD tab interiors (THEMES, CONTROL, …) keep reading ThemeConfig — only
-// the chrome (sidebar/header/card) and the rebuilt Core cluster are HUD.
+// The names are kept: every HUD surface reads them here. Non-HUD tab interiors
+// (THEMES, CONTROL, …) read ThemeConfig directly; ThemeConfig stays the
+// user-theme SSOT.
 //
 // Derived translucencies go through ThemeConfig.tint() (accepts color objects)
 // — never `withAlpha` on a color object (bar law).
@@ -20,28 +21,39 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    // --- Surfaces (mock literals; panel is #000 by design, not laziness) ---
-    readonly property color panel:    "#000000"
-    readonly property color well:     "#14161f"   // inner wells (sub-gauges, pools)
-    readonly property color wellDeep: "#050608"   // deepest wells (dial backing)
-    readonly property color borderHi: "#191b22"   // outer chrome borders
-    readonly property color borderLo: "#1c202a"   // card borders
-    readonly property color ledDim:   "#242836"   // unlit LED segments
+    // --- Surfaces ---
+    // The panel is the theme's ground. The wells are a wash of the theme's
+    // text, not a surface token: the clamp flattens the four surface tokens to
+    // black, and a gauge well has to keep a step against the panel in every
+    // theme. The alphas keep the wells where the old fixed literals sat.
+    readonly property color panel:    ThemeConfig.colors.background
+    readonly property color well:     ThemeConfig.tint(ThemeConfig.colors.text, 0.12)
+    readonly property color wellDeep: ThemeConfig.tint(ThemeConfig.colors.text, 0.06)
+    readonly property color ledDim:   ThemeConfig.tint(ThemeConfig.colors.text, 0.20)   // unlit LED segments
 
-    // --- Accents (mock literals — fixed by user decision) ---
-    readonly property color amber:    "#ff7a00"
-    readonly property color cyan:     "#38bdf8"
-    readonly property color red:      "#f87171"   // destructive (power tile)
+    // --- Edges: the theme's weight ladder (DESIGN.md) ---
+    // `border` around containers, `outlineVariant` for cards and the quietest
+    // lines.
+    readonly property color borderHi: ThemeConfig.colors.border          // outer chrome
+    readonly property color borderLo: ThemeConfig.colors.outlineVariant  // cards, dividers
 
-    // --- Text tiers (Tailwind slate equivalents from the mock) ---
-    readonly property color textHi:    "#f1f5f9"   // slate-100 hero digits
-    readonly property color textBody:  "#cbd5e1"   // slate-300
-    readonly property color textMid:   "#94a3b8"   // slate-400
-    readonly property color textDim:   "#64748b"   // slate-500
-    readonly property color textFaint: "#475569"   // slate-600
+    // --- Accents: the theme's tier colours (warm / cool / destructive) ---
+    readonly property color amber:    ThemeConfig.colors.warning
+    readonly property color cyan:     ThemeConfig.colors.info
+    readonly property color red:      ThemeConfig.colors.error
+
+    // --- Text tiers: the theme's two text tokens, stepped by tints ---
+    // textHi is the clamped `text` token; the fixed slate it replaces was
+    // ≈ 0.91 luminance, above the text clamp. Below `textDim` the tiers are
+    // washes of it, faintest last.
+    readonly property color textHi:    ThemeConfig.colors.text
+    readonly property color textBody:  ThemeConfig.tint(ThemeConfig.colors.text, 0.70)
+    readonly property color textMid:   ThemeConfig.colors.textDim
+    readonly property color textDim:   ThemeConfig.tint(ThemeConfig.colors.textDim, 0.80)
+    readonly property color textFaint: ThemeConfig.tint(ThemeConfig.colors.textDim, 0.60)
 
     // --- Grid backdrop ---
-    readonly property color gridLine: Qt.rgba(1, 1, 1, 0.02)
+    readonly property color gridLine: ThemeConfig.tint(ThemeConfig.colors.text, 0.02)
     readonly property int gridStep: 32
 
     // --- Shape / glow ---
