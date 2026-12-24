@@ -8,6 +8,8 @@
 //   (The former CORE tab was dissolved: SYSTEM → the TELEMETRY tab, EVENTS →
 //   the Logs tab's EVENTS view. openCore deep links remap in openCoreTab
 //   below — the IPC contract is unchanged.)
+//   The pages are slots in one Repeater over that registry, keyed by tab
+//   key; pageItem(key) is the handle to a loaded page.
 //
 // PURPOSE:
 //   Main container for all tabs. Delegates tab-0 (System Info — the
@@ -56,8 +58,12 @@ Item {
     // alive through its exit animation (deactivating immediately cut the
     // fade dead — the B11 lesson at the loader block). Tab 0 is the landing
     // tab, so it starts visited. Deep links land here too: every open path
-    // assigns currentTab, and the handler below marks it.
-    property var visitedTabs: [true, false, false, false, false, false, false]
+    // assigns currentTab, and the handler below marks it. The array is
+    // derived from the registry — one slot per tab, the landing tab visited
+    // — so there is no literal count to keep in step with the nav table.
+    property var visitedTabs: root.navRegistry.map(function (tab, i) {
+        return i === 0
+    })
     property bool _tabFadeGrace: false
     Timer {
         id: tabFadeGraceTimer
@@ -188,20 +194,22 @@ Item {
         var tab = String(entry.tab || "")
         if (tab === "settings") {
             root.openSettingsTab()
-            // settingsLoader.item: the O1 lazy tab may have been created by
-            // the openSettingsTab() above (synchronous) — still, guard.
-            if (settingsLoader.item) {
+            // pageItem: the O1 lazy tab may have been created by the
+            // openSettingsTab() above (synchronous) — still, guard.
+            var page = root.pageItem("settings")
+            if (page) {
                 if (entry.section !== undefined && entry.section !== "")
-                    settingsLoader.item.active = entry.section
-                settingsLoader.item.scrollToItem(entry.item)   // scrolled panes: bring the row into view
+                    page.active = entry.section
+                page.scrollToItem(entry.item)   // scrolled panes: bring the row into view
             }
         } else if (tab === "control") {
             root.openControlTab(entry.section || "network")
         } else if (tab === "logs") {
             root.openLogsTab()
             // "events" = the kernel-event view (former CORE › EVENTS).
-            if (entry.section === "events" && logsLoader.item)
-                logsLoader.item.mode = "events"
+            var logs = root.pageItem("logs")
+            if (entry.section === "events" && logs)
+                logs.mode = "events"
         } else if (tab === "themes") {
             root.openThemeTab()
         } else if (tab === "wallpapers") {
@@ -232,6 +240,18 @@ Item {
     // PUBLIC FUNCTIONS
     // =========================================================================
 
+    // The loaded page for a tab key — pageItem("control") is the ControlTab
+    // instance while its slot is loaded, null before the first visit and
+    // after a HEAVY tab unloaded (LIGHT tabs stay loaded). The keyed handle
+    // that replaced the per-tab Loader ids.
+    function pageItem(key) {
+        for (var i = 0; i < pageSlots.count; i++) {
+            var slot = pageSlots.itemAt(i)
+            if (slot && slot.tabKey === key) return slot.item
+        }
+        return null
+    }
+
     // Land on the dashboard tab (index 0 — the System Info view). Generic
     // opens (toggle/show/openSettings) call this so the app ALWAYS starts at
     // the dashboard — the window no longer reopens on the tab you left.
@@ -260,8 +280,9 @@ Item {
         }
         if (idx >= 0) root.currentTab = idx
         // The currentTab assignment above marks the tab visited, which
-        // synchronously creates the lazy tab; guard anyway (unfound key).
-        if (controlLoader.item) controlLoader.item.activeSection = section
+        // synchronously loads the lazy page; guard anyway (unfound key).
+        var page = root.pageItem("control")
+        if (page) page.activeSection = section
     }
 
     // Former CORE deep link — remap shim. The CORE tab itself is gone, but
@@ -275,7 +296,8 @@ Item {
     function openCoreTab(section) {
         if (section === "events") {
             root.openLogsTab()
-            if (logsLoader.item) logsLoader.item.mode = "events"
+            var logs = root.pageItem("logs")
+            if (logs) logs.mode = "events"
             return
         }
         root.openTelemetryTab()
@@ -289,11 +311,12 @@ Item {
 
     // Open the Settings tab pinned to a rail section (H3 jump links, e.g.
     // Display's read-only auto-blank row → Idle & Lock). Same lazy-tab idiom
-    // as openControlTab: openSettingsTab marks the tab visited, which creates
-    // settingsLoader's item synchronously — the guard covers the unfound key.
+    // as openControlTab: openSettingsTab marks the tab visited, which loads
+    // the settings page synchronously — the guard covers the unfound key.
     function openSettingsSection(section) {
         openSettingsTab()
-        if (settingsLoader.item) settingsLoader.item.active = section
+        var page = root.pageItem("settings")
+        if (page) page.active = section
     }
 
     function openThemeTab() {
@@ -323,10 +346,10 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        // HUD chrome: pure-black obsidian panel, fixed (theme-independent —
-        // see HudConfig). Header + sidebar paint transparent so the rounding
-        // reads at all four corners; clip stays off (Rectangle clip is
-        // rectangular and would square the corners right back off).
+        // HUD chrome: the theme's background through HudConfig (pure black
+        // under the OLED SAFE clamp). Header + sidebar paint transparent so
+        // the rounding reads at all four corners; clip stays off (Rectangle
+        // clip is rectangular and would square the corners right back off).
         color: Config.HudConfig.panel
         radius: 12
         // Without an edge the top rounding reads as "cut off under the bar".
@@ -389,243 +412,146 @@ Item {
         }
 
         // =====================================================================
+        // PAGES — one Component per tab, picked by key
+        // =====================================================================
+        // Tab key → page component. The slot Repeater below hands each
+        // registry row the component named by its key, so a tab's page, its
+        // heavy/inset facts and its search entry all hang off one table row.
+        readonly property var pageComponents: ({
+            dashboard:  dashboardPage,
+            telemetry:  telemetryPage,
+            themes:     themesPage,
+            wallpapers: wallpapersPage,
+            control:    controlPage,
+            logs:       logsPage,
+            settings:   settingsPage
+        })
+
         // TAB 0: SYSTEM INFO (telemetry dashboard + power strip; replaced the
         // bento OverviewTab — deleted with its 7 cards, see git history)
-        // =====================================================================
-        // O1 lazy-tab pattern (all six eager tabs below follow it): each tab
-        // lives in a Loader that turns on at its first visit (sticky — see
-        // visitedTabs). B11: `visible` follows the opacity animation instead
-        // of currentTab, so the OUTGOING tab stays visible while it fades out
-        // (the old `visible: currentTab === N` cut the exit animation dead).
-
-        Loader {
-            id: dashboardLoader
-            anchors.fill: parent
-            active: root.visitedTabs[0] && (root.currentTab === 0 || root._tabFadeGrace)   // heavy: unload post-fade (T4.5)
-
-            visible: opacity > 0.01
-            opacity: root.currentTab === 0 ? 1.0 : 0.0
-            x: root.currentTab === 0 ? 0 : -20
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            Behavior on x {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            sourceComponent: Components.SystemInfoTab {
+        Component {
+            id: dashboardPage
+            Components.SystemInfoTab {
                 anchors.fill: parent
                 onWallpaperRequested: root.openWallpapersTab()
             }
         }
 
-        // =====================================================================
         // TAB 1: TELEMETRY + LCD (split out of the dashboard scroll on
         // 2026-11-03 — CoreSystemPane + the DeepCool LCD controller; owns the
         // coreVisible telemetry grant and its own 45s metrics lease while
         // shown, so leaving the tab stops the dmon stream)
-        // =====================================================================
-
-        Loader {
-            id: telemetryLoader
-            anchors.fill: parent
-            active: root.visitedTabs[1] && (root.currentTab === 1 || root._tabFadeGrace)   // heavy: unload post-fade (T4.5)
-
-            visible: opacity > 0.01
-            opacity: root.currentTab === 1 ? 1.0 : 0.0
-            x: root.currentTab === 1 ? 0 : (root.currentTab < 1 ? 20 : -20)
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            Behavior on x {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            sourceComponent: Components.TelemetryTab {
-                anchors.fill: parent
-            }
+        Component {
+            id: telemetryPage
+            Components.TelemetryTab { anchors.fill: parent }
         }
 
-        // =====================================================================
         // TAB 2: THEME SELECTION
-        // =====================================================================
-
-        Loader {
-            anchors.fill: parent
-            anchors.margins: 24
-            active: root.visitedTabs[2]
-
-            visible: opacity > 0.01
-            opacity: root.currentTab === 2 ? 1.0 : 0.0
-            x: root.currentTab === 2 ? 0 : (root.currentTab < 2 ? 20 : -20)
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            Behavior on x {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            sourceComponent: Components.ThemeModule {
-                anchors.fill: parent
-            }
+        Component {
+            id: themesPage
+            Components.ThemeModule { anchors.fill: parent }
         }
 
-        // =====================================================================
         // TAB 3: WALLPAPER MANAGEMENT
-        // =====================================================================
-
-        Loader {
-            anchors.fill: parent
-            active: root.visitedTabs[3] && (root.currentTab === 3 || root._tabFadeGrace)   // heavy: unload post-fade (T4.5)
-
-            visible: opacity > 0.01
-            opacity: root.currentTab === 3 ? 1.0 : 0.0
-            x: root.currentTab === 3 ? 0 : (root.currentTab < 3 ? 20 : -20)
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            Behavior on x {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            sourceComponent: Components.WallpaperModule {
-                anchors.fill: parent
-            }
+        Component {
+            id: wallpapersPage
+            Components.WallpaperModule { anchors.fill: parent }
         }
 
-        // =====================================================================
         // TAB 4: CONTROL MODULE
-        // =====================================================================
-
-        Loader {
-            id: controlLoader
-            anchors.fill: parent
-            active: root.visitedTabs[4]
-
-            visible: opacity > 0.01
-            opacity: root.currentTab === 4 ? 1.0 : 0.0
-            x: root.currentTab === 4 ? 0 : (root.currentTab < 4 ? 20 : -20)
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            Behavior on x {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            sourceComponent: Components.ControlTab {
+        Component {
+            id: controlPage
+            Components.ControlTab {
                 anchors.fill: parent
                 dash: root   // H3: cross-tab jump links (Display → Idle & Lock)
             }
         }
 
-        // =====================================================================
         // TAB 5: LOGS (in-app journal + kernel-event view — LogService gates
         // the stream on visibility + window-shown, so an idle tab costs
         // nothing; the EVENTS view additionally suspends the journal stream)
-        // =====================================================================
+        Component {
+            id: logsPage
+            Components.LogsTab { anchors.fill: parent }
+        }
 
-        Loader {
-            id: logsLoader
-            anchors.fill: parent
-            anchors.margins: 24
-            active: root.visitedTabs[5] && (root.currentTab === 5 || root._tabFadeGrace)   // heavy: unload post-fade (T4.5)
-
-            visible: opacity > 0.01
-            opacity: root.currentTab === 5 ? 1.0 : 0.0
-            x: root.currentTab === 5 ? 0 : (root.currentTab < 5 ? 20 : -20)
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            Behavior on x {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            sourceComponent: Components.LogsTab {
+        // TAB 6: SETTINGS (rail + fixed panes — SettingsModule; same
+        // architecture as Control. Extracted from the former inline
+        // scrolling block. Settings are managed by SettingsConfigService and persisted on every change.)
+        Component {
+            id: settingsPage
+            Components.SettingsModule {
                 anchors.fill: parent
+                // Shell root for cross-tab jumps (BAR pane's PLUGINS ›).
+                dash: root
             }
         }
 
         // =====================================================================
-        // TAB 6: SETTINGS (rail + fixed panes — SettingsModule; same
-        // architecture as Control. Extracted from the former inline
-        // scrolling block. Settings are managed by SettingsConfigService and persisted on every change.)
+        // PAGE SLOTS — one Loader per registry row, keyed by tab key
         // =====================================================================
+        // The single place that knows the lazy-tab policy and the tab fade.
+        // It replaced seven copy-pasted Loaders whose index literals
+        // (visitedTabs[N], currentTab === N, x) had to match the tab table
+        // by hand. pageItem(key), on the root, is the handle in.
+        //
+        // O1 lazy-tab pattern: every tab loads at its FIRST visit. LIGHT
+        // tabs stay loaded for the session (instant switch-back; drafts,
+        // scroll, selection survive). HEAVY tabs (`heavy` in the registry:
+        // sysinfo/telemetry/wallpaper/logs) UNLOAD when another tab is
+        // chosen — after the opacity fade: the _tabFadeGrace window keeps
+        // the leaving tab alive through its exit animation (deactivating
+        // immediately cut the fade dead). Tab 0 is the landing tab, so its
+        // slot is active from the start.
+        //
+        // B11: `visible` follows the opacity animation instead of
+        // currentTab, so the OUTGOING tab stays visible while it fades out
+        // (the old `visible: currentTab === N` cut the exit animation dead).
+        Repeater {
+            id: pageSlots
+            model: root.navRegistry
 
-        Loader {
-            id: settingsLoader
-            anchors.fill: parent
-            active: root.visitedTabs[6]
+            delegate: Loader {
+                id: pageSlot
 
-            visible: opacity > 0.01
-            opacity: root.currentTab === 6 ? 1.0 : 0.0
-            x: root.currentTab === 6 ? 0 : 20
+                required property var modelData
+                required property int index
+                // The row's tab key — pageItem(key) finds this slot by it.
+                readonly property string tabKey: modelData.key
 
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            Behavior on x {
-                NumberAnimation {
-                    duration: Config.MotionConfig.animDurationNormal
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            sourceComponent: Components.SettingsModule {
                 anchors.fill: parent
-                // Shell root for cross-tab jumps (BAR pane's PLUGINS ›).
-                dash: root
+                anchors.margins: modelData.inset
+
+                active: root.visitedTabs[index]
+                        && (!modelData.heavy
+                            || root.currentTab === index
+                            || root._tabFadeGrace)
+
+                visible: opacity > 0.01
+                opacity: root.currentTab === index ? 1.0 : 0.0
+                // Page slide, by direction, kept as it was on the old
+                // per-tab Loaders: a page right of the current one moves
+                // left, one left of it moves right, the current one rests.
+                // No visible effect today — `anchors.fill` above owns x, as
+                // it did before. A real slide is the motion work's.
+                x: root.currentTab === index ? 0
+                                            : (root.currentTab < index ? 20 : -20)
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Config.MotionConfig.animDurationNormal
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Behavior on x {
+                    NumberAnimation {
+                        duration: Config.MotionConfig.animDurationNormal
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                sourceComponent: contentArea.pageComponents[pageSlot.tabKey]
             }
         }
 
