@@ -2,9 +2,10 @@
 // nikos.wireguard — headless service root (entryPoints.service)
 // =============================================================================
 // Mounts ONCE per bar process (nikos.storage pattern): pushes settings into
-// both qmldir singletons and kicks their first poll, so the bar pill's
-// shield/lock is honest whether or not the panel has ever been opened.
-// Views never configure or fetch.
+// both qmldir singletons, kicks their first poll, and holds the lease that
+// keeps them polling (attachOwner/detachOwner — the singletons outlive this
+// root), so the bar pill's shield/lock is honest whether or not the panel
+// has ever been opened. Views never configure or fetch.
 // =============================================================================
 import QtQuick
 import "." as WG
@@ -26,8 +27,24 @@ Item {
     Component.onCompleted: {
         WG.WireGuardService.configure(_settings)
         WG.TailscaleService.configure(_settings)
+        // Leases AFTER configure (the first poll must see the settings) and
+        // BEFORE the explicit refreshes (the pollers refuse to run without an
+        // owner).
+        WG.WireGuardService.attachOwner()
+        WG.TailscaleService.attachOwner()
         WG.WireGuardService.refresh()
         WG.TailscaleService.refresh()
         console.log("[nikos.wireguard] service mounted — tunnel/tailscale state warming")
+    }
+
+    // Last owner out → both poll loops stop; without this a disabled plugin
+    // keeps forking nmcli/tailscale for the life of the bar. Null-checked
+    // because the engine may already have torn the singletons down when the
+    // bar itself exits.
+    Component.onDestruction: {
+        var wireguard = WG.WireGuardService
+        var tailscale = WG.TailscaleService
+        if (wireguard) wireguard.detachOwner()
+        if (tailscale) tailscale.detachOwner()
     }
 }

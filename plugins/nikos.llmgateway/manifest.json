@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "api": 2,
+  "id": "nikos.llmgateway",
+  "name": "LLM Gateway",
+  "version": "0.1.0",
+  "description": "State pill for the llm-gateway user unit with a controls popup: unit state, uptime and health latency, Start / Stop / Restart, and a link to the dashboard.",
+  "author": "nikos",
+  "license": "MIT",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "service": "ServiceRoot.qml"
+  },
+  "bar": {
+    "defaultSection": "right"
+  },
+  "commands": [
+    "systemctl"
+  ],
+  "ipc": [
+    "toggle",
+    "open",
+    "close",
+    "refresh",
+    "status",
+    "start",
+    "stop",
+    "restart"
+  ],
+  "settings": {
+    "refreshIntervalSec": {
+      "type": "number",
+      "default": 5,
+      "min": 2,
+      "label": "Refresh interval (seconds)"
+    }
+  }
+}

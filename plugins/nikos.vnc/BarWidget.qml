@@ -40,6 +40,10 @@ Item {
             VNC.VncService.pollFast = panel.opened
         }
     }
+    // A remount while the popup was open (reload, rescan) destroys that
+    // Connections before `opened` can fall back to false — the singleton would
+    // keep polling at 1 Hz. Every mount starts closed, so re-state it here.
+    Component.onCompleted: VNC.VncService.pollFast = panel.opened
 
     BarPill {
         id: pill

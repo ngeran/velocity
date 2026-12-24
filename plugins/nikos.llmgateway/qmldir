@@ -1,0 +1,2 @@
+module nikos.llmgateway
+singleton LlmGatewayService 1.0 LlmGatewayService.qml

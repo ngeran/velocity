@@ -16,6 +16,8 @@
 //   • State machine: "connected" | "disconnected" | "host-unreachable" |
 //     "port-closed". viewer-missing is a hint (lastError) when a launch
 //     request never produces a process, not a probe-derived state.
+//   • The singleton outlives the plugin (one QQmlEngine for the whole bar):
+//     the poll loop runs only while a ServiceRoot owns it — see "ownership".
 //
 // v2 — saved connections (this network has no DNS; hosts are raw IPs):
 //   • Connections index (name/host/port/user — NEVER credentials) persists
@@ -133,11 +135,33 @@ Item {
     property string _pingErrBuf: ""
     property real _connectRequestedAt: 0
 
+    // ── ownership ────────────────────────────────────────────────────────────
+    // This singleton lives in the bar's one QQmlEngine, so it OUTLIVES the
+    // plugin: `velocity-plugin disable` destroys the widget and ServiceRoot
+    // but not this object. The poll loop therefore follows the ServiceRoot's
+    // lifetime — without it a disabled pill keeps forking pgrep/ping every
+    // interval for the life of the bar. Counted, not flagged: a remount may
+    // build the new root before the old one is torn down.
+    property int _owners: 0
+    readonly property bool isOwned: root._owners > 0
+
+    function attachOwner() {
+        root._owners = root._owners + 1
+    }
+
+    // A probe caught mid-flight is left to land (ping and nc carry a 1 s wire
+    // timeout): every completion path is owner-guarded, so nothing chains.
+    function detachOwner() {
+        root._owners = Math.max(0, root._owners - 1)
+    }
+
     // ── poll loop ────────────────────────────────────────────────────────────
+    // Starts with the first owner (triggeredOnStart fires the first poll) and
+    // stops when the last one leaves.
     Timer {
         id: pollTimer
         interval: root.pollFast ? 1000 : Math.max(2, root.refreshIntervalSec) * 1000
-        running: true
+        running: root.isOwned
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refresh()
@@ -381,14 +405,14 @@ Item {
 
     // ── viewer probe: pgrep -x vncviewer ─────────────────────────────────────
     function _probeViewer() {
-        if (viewerProc.running) return
+        if (!root.isOwned || viewerProc.running) return
         viewerProc.command = ["pgrep", "-x", "vncviewer"]
         viewerProc.running = true
     }
 
     // ── host probe: ping -c1 -W1 (RTT + reachability) ────────────────────────
     function _probeHost() {
-        if (pingProc.running) return
+        if (!root.isOwned || pingProc.running) return
         root._pingBuf = ""
         root._pingErrBuf = ""
         pingProc.command = ["ping", "-c1", "-W1", root.targetHost]
@@ -399,6 +423,8 @@ Item {
     // Runs only on reachable hosts — probing a down host would just burn the
     // 1 s timeout twice per poll.
     function _probePort() {
+        // No owner (the plugin was disabled mid-ping): let the chain die here.
+        if (!root.isOwned) return
         if (!root.hostReachable || portProc.running) {
             if (!root.hostReachable) {
                 root.portOpen = false

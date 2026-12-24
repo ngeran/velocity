@@ -21,6 +21,8 @@
 //     every successful import is flipped to autoconnect=no before refresh.
 //   • Handshake telemetry is NOT ported (Decision C — no root wg); the
 //     surface stays as constants so the panel keeps ngeran's shape.
+//   • The singleton outlives the plugin (one QQmlEngine for the whole bar):
+//     the poll loop runs only while a ServiceRoot owns it — see "ownership".
 //
 // Configured by ServiceRoot.qml (entryPoints.service) — views never
 // configure. Consumed by BarWidget/PanelBody via `import "." as WireGuard`.
@@ -76,11 +78,35 @@ Item {
     property string _actionBuf: ""
     property string _importBuf: ""
 
+    // ── ownership ────────────────────────────────────────────────────────────
+    // This singleton lives in the bar's one QQmlEngine, so it OUTLIVES the
+    // plugin: `velocity-plugin disable` destroys the widget and ServiceRoot
+    // but not this object. The poll loop therefore follows the ServiceRoot's
+    // lifetime — without it a disabled pill keeps forking nmcli every
+    // interval for the life of the bar. Counted, not flagged: a remount may
+    // build the new root before the old one is torn down.
+    property int _owners: 0
+    readonly property bool isOwned: root._owners > 0
+
+    function attachOwner() {
+        root._owners = root._owners + 1
+    }
+
+    // A probe caught mid-flight is left to land (nmcli show returns in
+    // milliseconds) and an action is never cut: the owner asked for it and its
+    // watchdog bounds it. Every completion path is owner-guarded, so nothing
+    // chains.
+    function detachOwner() {
+        root._owners = Math.max(0, root._owners - 1)
+    }
+
     // ── poll loop ────────────────────────────────────────────────────────────
+    // Starts with the first owner (triggeredOnStart fires the first poll) and
+    // stops when the last one leaves.
     Timer {
         id: pollTimer
         interval: root.pollFast ? 1000 : Math.max(2, root.refreshIntervalSec) * 1000
-        running: true
+        running: root.isOwned
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -97,7 +123,8 @@ Item {
     }
 
     function refresh() {
-        if (stateProc.running) return
+        // No owner (the plugin was disabled between two ticks): nothing to poll for.
+        if (!root.isOwned || stateProc.running) return
         root._stateBusy = true
         root._stateBuf = ""
         stateProc.command = ["nmcli", "-t",

@@ -4,7 +4,8 @@
 // Zone math: lib/tz.mjs (synced from shared/tz.mjs — no Intl/tzdata, this
 // host's tz database is untrusted). Zones come from the plugin settings
 // (manifest `zone` + `zones`), pushed in by BarWidget via configure().
-// `now` ticks every 30 s and on refresh(); consumers bind to it.
+// `now` ticks every 30 s while a ServiceRoot owns the singleton (it outlives
+// the plugin — see "ownership") and on refresh(); consumers bind to it.
 // =============================================================================
 
 pragma Singleton
@@ -31,12 +32,31 @@ QtObject {
                  zone: local ? "" : id, home: local }
     })
 
+    // ── ownership ────────────────────────────────────────────────────────────
+    // This singleton lives in the bar's one QQmlEngine, so it OUTLIVES the
+    // plugin: `velocity-plugin disable` destroys the widget and ServiceRoot
+    // but not this object. The 30 s tick therefore follows the ServiceRoot's
+    // lifetime — an orphaned tick forks nothing, but it still wakes the bar
+    // twice a minute for the life of the process. Counted, not flagged: a
+    // remount may build the new root before the old one is torn down.
+    property int _owners: 0
+    readonly property bool isOwned: root._owners > 0
+
+    function attachOwner() {
+        root._owners = root._owners + 1
+        root.now = new Date()   // back from a disable: no stale minute on the pill
+    }
+
+    function detachOwner() {
+        root._owners = Math.max(0, root._owners - 1)
+    }
+
     // ── Live clock ───────────────────────────────────────────────────────────
     property date now: new Date()
 
     property Timer tick: Timer {
         interval: 30000
-        running: true
+        running: root.isOwned
         repeat: true
         onTriggered: root.now = new Date()
     }

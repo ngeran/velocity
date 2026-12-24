@@ -99,8 +99,18 @@ fi
 
 # ── 5 · qa suite (needs wtype + grim) ───────────────────────────────────────
 QA="skip"
-if [ -z "${RUNTIME_SKIP_QA:-}" ] && command -v wtype >/dev/null 2>&1 \
-        && command -v grim >/dev/null 2>&1; then
+# A sleeping screen commits no frames, so every `shot` would fail on its
+# timeout: the suite drives the live desktop — run it with the display on.
+# The plain output prints the flag as `dpmsStatus: 1/0` on a tab-indented line;
+# the pattern also takes true/false so a `-j` probe would read the same.
+SCREEN_ASLEEP=0
+if command -v hyprctl >/dev/null 2>&1 \
+        && hyprctl monitors 2>/dev/null | grep -qiE '^[[:space:]]*"?dpms(status)?"?:[[:space:]]*(0|false|no|off)[[:space:]]*$'; then
+    SCREEN_ASLEEP=1
+    echo "note: a monitor is in dpms-off — qa suite skipped (wake the display to run it)"
+fi
+if [ -z "${RUNTIME_SKIP_QA:-}" ] && [ "$SCREEN_ASLEEP" -eq 0 ] \
+        && command -v wtype >/dev/null 2>&1 && command -v grim >/dev/null 2>&1; then
     OUT=${QA_OUT:-/tmp/velocity-qa}
     QA_OUT="$OUT" tools/qa/run >"$OUT-runtime.log" 2>&1 || bad "qa suite failed (log: $OUT-runtime.log)"
     # qa/run writes results into a timestamped run dir (P8.8 fix: the old

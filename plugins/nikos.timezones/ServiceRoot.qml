@@ -3,8 +3,10 @@
 // =============================================================================
 // The ONE configuration writer for the TimezoneService singleton: pushes the
 // plugin settings (manifest `zone` + `zones`) into it, once per bar process
-// no matter how many outputs render the pill. The pill, the panel and the
-// settings header's clock all bind the singleton; views never configure it.
+// no matter how many outputs render the pill, and holds the lease that keeps
+// its clock ticking (attachOwner/detachOwner — the singleton outlives this
+// root). The pill, the panel and the settings header's clock all bind the
+// singleton; views never configure it.
 // =============================================================================
 import QtQuick
 import "." as TZ
@@ -24,6 +26,16 @@ Item {
     // only covers the defaults case before the store's file loads.
     Component.onCompleted: {
         TZ.TimezoneService.configure(_settings)
+        // Lease after configure: attaching refreshes `now` for the pill.
+        TZ.TimezoneService.attachOwner()
         console.log("[nikos.timezones] service root mounted (configures the singleton)")
+    }
+
+    // Last owner out → the singleton's 30 s tick stops; the singleton outlives
+    // this root. Null-checked because the engine may already have torn the
+    // singleton down when the bar itself exits.
+    Component.onDestruction: {
+        var service = TZ.TimezoneService
+        if (service) service.detachOwner()
     }
 }

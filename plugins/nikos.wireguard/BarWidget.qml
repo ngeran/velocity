@@ -67,6 +67,13 @@ Item {
             WG.TailscaleService.pollFast = panel.opened
         }
     }
+    // A remount while the popup was open (reload, rescan) destroys that
+    // Connections before `opened` can fall back to false — both singletons
+    // would keep polling fast. Every mount starts closed, so re-state it here.
+    Component.onCompleted: {
+        WG.WireGuardService.pollFast = panel.opened
+        WG.TailscaleService.pollFast = panel.opened
+    }
 
     BarPill {
         id: pill

@@ -4,7 +4,9 @@
 // `tailscale status --json` poller + up/down/exit-node actions. Presence is
 // probed once at startup (velocity.shot pattern); while the binary is missing
 // the poller never starts and the service reports NotInstalled — the truthful
-// state until the host lands tailscale on the bar PATH.
+// state until the host lands tailscale on the bar PATH. The singleton outlives
+// the plugin (one QQmlEngine for the whole bar), so the poller also stops
+// when no ServiceRoot owns it — see "ownership".
 // Ported from ngeran.wireguard (Omarchy) TailscaleService.qml.
 // =============================================================================
 pragma Singleton
@@ -27,6 +29,27 @@ Item {
     property bool _installed: true   // optimistic until the probe answers
     property bool _probeDone: false
     readonly property bool installed: _installed
+
+    // ── ownership ────────────────────────────────────────────────────────────
+    // This singleton lives in the bar's one QQmlEngine, so it OUTLIVES the
+    // plugin: `velocity-plugin disable` destroys the widget and ServiceRoot
+    // but not this object. The poller therefore follows the ServiceRoot's
+    // lifetime — without it a disabled pill keeps forking `tailscale status`
+    // every interval for the life of the bar. Counted, not flagged: a remount
+    // may build the new root before the old one is torn down.
+    property int _owners: 0
+    readonly property bool isOwned: root._owners > 0
+
+    function attachOwner() {
+        root._owners = root._owners + 1
+    }
+
+    // A status poll caught mid-flight is left to land and an action is never
+    // cut: the owner asked for it and its watchdog bounds it. Every completion
+    // path is owner-guarded, so nothing chains.
+    function detachOwner() {
+        root._owners = Math.max(0, root._owners - 1)
+    }
 
     // ── status ──────────────────────────────────────────────────────────────
     // Running/NeedsLogin/Stopped/Starting from the daemon; NotInstalled and
@@ -65,7 +88,8 @@ Item {
     }
 
     function refresh() {
-        if (!_probeDone || !installed) return
+        // No owner (the plugin was disabled between two ticks): nothing to poll for.
+        if (!_probeDone || !installed || !isOwned) return
         if (statusProc.running) return
         _statusStarted = true
         statusProc.running = true
@@ -240,9 +264,11 @@ Item {
     }
 
     // ── status poll ─────────────────────────────────────────────────────────
+    // Starts once presence is known AND a ServiceRoot owns the singleton;
+    // stops when the last owner leaves.
     Timer {
         interval: root.pollFast ? 2000 : Math.max(5, root.refreshIntervalSec) * 1000
-        running: root.installed && root._probeDone
+        running: root.isOwned && root.installed && root._probeDone
         repeat: true
         onTriggered: root.refresh()
     }

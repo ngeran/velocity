@@ -65,7 +65,9 @@
 #   allowJournalErrors                ERE; matching -p err lines are exempt
 #   blocked                           reason string; FAIL reports as BLOCKED
 set -u
-export LC_ALL=C
+# C.UTF-8, not "C": every `qs` call merges stderr (2>&1) and Qt warns on stderr
+# under a non-UTF-8 locale, which breaks the ping/getCount preflight below.
+export LC_ALL=C.UTF-8
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -210,7 +212,9 @@ run_step() {
         label="${p[1]:-shot}"
         ev="$EV/$(evname "$STEPNO" "shot-$label").png"
         echo "[shot] $label" >>"$EV/steps.log"
-        grim "$ev" >>"$EV/steps.log" 2>&1
+        # A sleeping screen commits no frames and grim then blocks forever —
+        # the per-step timeout keeps one hung shot from hanging the suite.
+        timeout "$QA_TIMEOUT" grim "$ev" >>"$EV/steps.log" 2>&1
         rc=$?
         if (( rc != 0 )) || [[ ! -s "$ev" ]]; then
             echo "  STEP FAILED (grim rc=$rc)" >>"$EV/steps.log"
