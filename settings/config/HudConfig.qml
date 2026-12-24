@@ -12,8 +12,9 @@
 // (THEMES, CONTROL, …) read ThemeConfig directly; ThemeConfig stays the
 // user-theme SSOT.
 //
-// Derived translucencies go through ThemeConfig.tint() (accepts color objects)
-// — never `withAlpha` on a color object (bar law).
+// Derived translucencies go through ThemeConfig.tint() — it takes a token's
+// `#rrggbb` string or a color object. Never `withAlpha` on a color object
+// (bar law).
 // =============================================================================
 
 pragma Singleton
