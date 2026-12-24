@@ -16,7 +16,7 @@
 //       controlSections: Config.ControlConfig.sections })
 //
 // entry = { key, numeral, label, icon, title, searchKey, keywords,
-//           crumb, subtitle, heavy, inset, subs }
+//           crumb, subtitle, heavy, inset, tail, subs }
 //   key        tab key — the contract ("dashboard" | "telemetry" | …)
 //   numeral    "00"… — derived from position, never hand-numbered
 //   label      sidebar row label (ASCII caps)
@@ -26,6 +26,15 @@
 //   crumb      Header left word; subtitle the Header right word
 //   heavy      unloads when another tab is chosen (light tabs stay sticky)
 //   inset      page margin inside the content area, px
+//   tail       the live state the index row's trailing slot shows
+//              (SidebarNav resolves it; the table only names it):
+//                "live"      LIVE while the page is shown
+//                "cpu"       the CPU load while the metrics engine is leased
+//                "theme"     the active theme's name
+//                "wallpaper" CYCLE or STATIC
+//                "count"     the sub-page count, hidden while the folder is
+//                            open (derived from `subs`)
+//                ""          nothing
 //   subs       numbered sub-pages { key, numeral, label, icon }
 
 // ---------------------------------------------------------------------------
@@ -37,49 +46,56 @@ const TABS = [
         title: "System Info", searchKey: "tab:dashboard",
         keywords: "system info hardware telemetry host uptime power",
         crumb: "SYSTEM", subtitle: "SYSTEM DASHBOARD",
-        heavy: true, inset: 0
+        heavy: true, inset: 0,
+        tail: "live"
     },
     {
         key: "telemetry", label: "TELEMETRY", icon: "\u25C8",
         title: "Telemetry + LCD", searchKey: "telemetry:cluster",
         keywords: "core engine telemetry lcd deepcool mystique aio tft cluster gpu cpu sensors instrument",
         crumb: "TELEMETRY", subtitle: "INSTRUMENT CLUSTER",
-        heavy: true, inset: 0
+        heavy: true, inset: 0,
+        tail: "cpu"
     },
     {
         key: "themes", label: "THEMES", icon: "\u25D1",
         title: "Theme Switcher", searchKey: "tab:themes",
         keywords: "theme color palette",
         crumb: "APPEARANCE", subtitle: "THEME ENGINE",
-        heavy: false, inset: 24
+        heavy: false, inset: 24,
+        tail: "theme"
     },
     {
         key: "wallpapers", label: "WALLPAPERS", icon: "\u2B1A",
         title: "Wallpapers", searchKey: "tab:wallpapers",
         keywords: "wallpaper library cycling",
         crumb: "APPEARANCE", subtitle: "WALLPAPERS",
-        heavy: true, inset: 0
+        heavy: true, inset: 0,
+        tail: "wallpaper"
     },
     {
         key: "control", label: "CONTROL", icon: "\u22EE",
         title: "Control", searchKey: "tab:control",
         keywords: "control console",
         crumb: "CONTROL", subtitle: "CONSOLE",
-        heavy: false, inset: 0
+        heavy: false, inset: 0,
+        tail: "count"
     },
     {
         key: "logs", label: "LOGS", icon: "\u2261",
         title: "System Logs", searchKey: "logs-tab",
         keywords: "",
         crumb: "JOURNAL", subtitle: "SYSTEM LOGS",
-        heavy: true, inset: 24
+        heavy: true, inset: 24,
+        tail: ""
     },
     {
         key: "settings", label: "SETTINGS", icon: "\u2699",
         title: "Settings", searchKey: "tab:settings",
         keywords: "preferences options",
         crumb: "SETTINGS", subtitle: "PREFERENCES",
-        heavy: false, inset: 0
+        heavy: false, inset: 0,
+        tail: "count"
     }
 ]
 
@@ -110,6 +126,7 @@ export function buildNavRegistry({ controlSections } = {}) {
         const numeral = String(i).padStart(2, "0")
         return Object.assign({}, tab, {
             numeral,
+            tail: tab.tail || "",
             subs: (subsByTab[tab.key] || []).map((sub, j) => ({
                 key: sub.key,
                 numeral: numeral + "." + (j + 1),

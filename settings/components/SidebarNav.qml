@@ -15,12 +15,16 @@
 // The card width is read from the parent — the shell root fills the card
 // (SettingsWindowShell: width = hostRoot.cardWidth).
 //
-// S4 lays the top-level rows. Sub-rows (04.1 … 04.5, 06.1 … 06.6) land with
-// the steps that retire the secondary rails (S10a, S18a) and the live tails
-// with S4b; the tail here is the sub-page count on the two folders, hidden
-// while that tab is shown. The search field is still a click target that
-// opens the floating palette: the input moves in-index with S19b, and until
-// then the pointer resting on the field is its "focused" state.
+// S4 laid the top-level rows. S4b gave the trailing slot its live state — the
+// registry's `tail` names it: 00 LIVE while shown · 01 the CPU load while the
+// metrics engine is leased · 02 the active theme · 03 CYCLE or STATIC ·
+// 04 / 06 the sub-page count, hidden while the folder is open · 05 nothing.
+// A tail is blank when its source is not live — never a stale number — and
+// nothing here polls: each binds to a source that updates itself. Sub-rows
+// (04.1 … 04.5, 06.1 … 06.6) land with the steps that retire the secondary
+// rails (S10a, S18a). The search field is still a click target that opens the
+// floating palette: the input moves in-index with S19b, and until then the
+// pointer resting on the field is its "focused" state.
 //
 // TAB KEYS AND ORDER ARE CONTRACT: the rows are the nav registry
 // (settings/lib/nav-registry.mjs), built by SettingsWindowShell and handed in
@@ -33,6 +37,7 @@
 // PUBLIC API:
 //   property var registry        nav registry entries (the row model)
 //   property int currentIndex
+//   property bool windowShown    true while the settings window is on screen
 //   signal tabSelected(int index)
 //   signal searchRequested()
 // =============================================================================
@@ -60,8 +65,32 @@ Rectangle {
     // order and labels the old literal here carried.
     readonly property var tabModel: sidebarRoot.registry
 
+    // True while the settings window is on screen (the shell's windowShown).
+    // A tail claims "live" only while its page is shown.
+    property bool windowShown: false
+
     readonly property bool compact: Config.UIScale.compact
     readonly property var metrics: Services.HostBridge.metrics
+
+    // Fresh-sample evidence for the "cpu" tail (01): cpuUsage holds the last
+    // sample of an earlier live period until the engine's next tick
+    // (perCoreLoad is a new array on every tick). The tail waits for that
+    // tick and forgets it when the lease drops, so a number from before the
+    // lease never shows. One listener serves the whole index; the engine
+    // ticks only while leased, so it is silent at rest.
+    property bool sampleSeen: false
+    // The engine by identity: a bridge re-attach hands over an object whose
+    // first tick has not happened yet.
+    readonly property var engine: sidebarRoot.metrics
+    onEngineChanged: sidebarRoot.sampleSeen = false
+
+    Connections {
+        target: sidebarRoot.metrics
+        function onPerCoreLoadChanged() { sidebarRoot.sampleSeen = true }
+        function onLeasedChanged() {
+            if (!target.leased) sidebarRoot.sampleSeen = false
+        }
+    }
     // The pointer resting on the search field — its "focused" state until the
     // input moves in-index (S19b).
     readonly property bool searchLit: searchArea.containsMouse
@@ -252,6 +281,49 @@ Rectangle {
                 readonly property bool isActive: sidebarRoot.currentIndex === navRow.tabIndex
                 // Sub-pages of this entry — only the two folders carry any.
                 readonly property int subCount: modelData.subs ? modelData.subs.length : 0
+                // Which live state the tail shows — the registry's `tail`.
+                readonly property string tailKind: modelData.tail || ""
+
+                // The tail is live state in the value face: blank when its
+                // source is not live, never a stale number, no polling. Only
+                // the matching case is evaluated, so a row binds to its own
+                // source and nothing else.
+                readonly property string tailText: {
+                    var m = sidebarRoot.metrics
+                    switch (navRow.tailKind) {
+                    case "live":
+                        // The page is live while it is shown AND the metrics
+                        // engine is leased for it (SYS INFO kicks a 45 s lease).
+                        return navRow.isActive && sidebarRoot.windowShown
+                               && m && m.leased ? "LIVE" : ""
+                    case "cpu":
+                        // `leased` rising means the engine WILL tick; the
+                        // value shows only once it HAS (sampleSeen on the
+                        // index).
+                        return m && m.leased && sidebarRoot.sampleSeen
+                               ? Math.round(m.cpuUsage) + "%" : ""
+                    case "theme":
+                        var meta = Config.ThemeConfig.metadata
+                        return meta && meta.name ? meta.name : ""
+                    case "wallpaper":
+                        // The cycle timer runs on exactly this condition.
+                        return Services.WallpaperService.cyclingEnabled
+                               && Services.WallpaperService.wallpaperList.length > 0
+                               ? "CYCLE" : "STATIC"
+                    case "count":
+                        return navRow.subCount > 0 && !navRow.isActive
+                               ? String(navRow.subCount) : ""
+                    default:
+                        return ""
+                    }
+                }
+                // Room the tail may take: what is left of the row past the
+                // name and the leader's two gaps. A long tail (a theme name)
+                // takes the leader's space and elides only then; the leader
+                // hides once it would be a stub.
+                readonly property real tailLimit: Math.max(0, sidebarRoot.width - sidebarRoot.trailingInset
+                                                           - (rowName.x + rowName.width
+                                                              + sidebarRoot.leaderGap + sidebarRoot.leaderEndGap))
 
                 Layout.fillWidth: true
                 Layout.preferredHeight: sidebarRoot.rowHeight
@@ -330,13 +402,16 @@ Rectangle {
                     Behavior on dotColor { ColorAnimation { duration: Config.MotionConfig.snap } }
                 }
 
-                // Tail: the sub-page count, hidden while the folder is shown.
+                // Tail: the row's live state (tailText). A long theme name
+                // elides inside its limit; it never crowds the name.
                 Text {
                     id: rowTail
-                    visible: !sidebarRoot.compact && navRow.subCount > 0 && !navRow.isActive
+                    visible: !sidebarRoot.compact && navRow.tailText !== ""
                     x: parent.width - sidebarRoot.trailingInset - width
                     anchors.baseline: rowName.baseline
-                    text: String(navRow.subCount)
+                    width: Math.min(implicitWidth, navRow.tailLimit)
+                    elide: Text.ElideRight
+                    text: navRow.tailText
                     color: Config.ThemeConfig.colors.textDim
                     font.family: Config.ControlConfig.fontNerd
                     font.pixelSize: Config.ControlConfig.fontSmall

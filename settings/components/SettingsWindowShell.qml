@@ -374,6 +374,7 @@ Item {
         }
         currentIndex: root.currentTab
         registry: root.navRegistry
+        windowShown: root.windowShown
         onTabSelected: function(index) {
             root.currentTab = index
         }

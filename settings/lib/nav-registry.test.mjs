@@ -35,6 +35,17 @@ ok("row labels and icons are the sidebar's", () => {
     for (const t of reg) assert.match(t.label, /^[A-Z0-9 ]+$/)   // ASCII caps
 })
 
+ok("each row's tail names the live state its page owns", () => {
+    assert.deepEqual(reg.map(t => t.tail), [
+        "live", "cpu", "theme", "wallpaper", "count", "", "count"
+    ])
+    // "count" rows are exactly the folders; a folder with no sub-pages
+    // (controlSections not injected) still names the count and shows none.
+    assert.deepEqual(reg.filter(t => t.tail === "count").map(t => t.key), ["control", "settings"])
+    assert.equal(buildNavRegistry().find(t => t.key === "control").tail, "count")
+    for (const t of reg) assert.equal(typeof t.tail, "string", t.key + " tail")
+})
+
 ok("heavy tabs unload, light tabs stay sticky", () => {
     assert.deepEqual(reg.filter(t => t.heavy).map(t => t.key),
         ["dashboard", "telemetry", "wallpapers", "logs"])
