@@ -1,12 +1,26 @@
 // =============================================================================
-// settings/components/SidebarNav.qml — the dashboard's left rail (HUD chrome)
+// settings/components/SidebarNav.qml — the settings index (left column)
 // =============================================================================
-// TWO modes (mock: 256px labeled sidebar; compact fallback is the legacy
-// 64px icon rail, unchanged):
+// ONE numbered tree in the Ryoku hub's engraved-minimal language (PLAN.md
+// "Index", draft §3.1). A row is the numeral (value face) · the UPPERCASE
+// name (word face, caps, 1 px tracking) · a DotRule leader · the tail. No
+// icons, no halo, no edge or bar on the selected row: the current row is a
+// tonal wash, its numeral in the theme accent and its name in `text`.
 //
-//   labeled  (≥ 1440 logical): logo block · labeled nav items · search chip ·
-//            SESSION card.
-//   compact: today's icon rail verbatim.
+//   labeled  272 px when the card is >= 1100 px wide, 224 px below:
+//            head (wordmark · REV) → search field → numbered rows. No foot.
+//   compact  UIScale.compact (screen < 1440 logical): the 64 px rail with
+//            numerals only; the magnifier is the search trigger.
+//
+// The card width is read from the parent — the shell root fills the card
+// (SettingsWindowShell: width = hostRoot.cardWidth).
+//
+// S4 lays the top-level rows. Sub-rows (04.1 … 04.5, 06.1 … 06.6) land with
+// the steps that retire the secondary rails (S10a, S18a) and the live tails
+// with S4b; the tail here is the sub-page count on the two folders, hidden
+// while that tab is shown. The search field is still a click target that
+// opens the floating palette: the input moves in-index with S19b, and until
+// then the pointer resting on the field is its "focused" state.
 //
 // TAB KEYS AND ORDER ARE CONTRACT: the rows are the nav registry
 // (settings/lib/nav-registry.mjs), built by SettingsWindowShell and handed in
@@ -48,271 +62,302 @@ Rectangle {
 
     readonly property bool compact: Config.UIScale.compact
     readonly property var metrics: Services.HostBridge.metrics
+    // The pointer resting on the search field — its "focused" state until the
+    // input moves in-index (S19b).
+    readonly property bool searchLit: searchArea.containsMouse
 
-    width: compact ? 64 : 200
+    // =========================================================================
+    // GEOMETRY (Q7 — logical px; spacing reads Config.Tokens)
+    // =========================================================================
+    // The shell root is the card, so the parent's width is the card width.
+    readonly property real cardWidth: parent ? parent.width : 0
+    readonly property int wideWidth: 272      // card >= 1100 px
+    readonly property int narrowWidth: 224    // card below that
+    readonly property int railWidth: 64       // UIScale.compact
+
+    // One inset for the head, the search field and the numeral column. The
+    // wash bleeds one spacingSm left of it; sub-rows indent 22 px per depth.
+    readonly property int inset: Config.Tokens.spacingMd
+    readonly property int trailingInset: Config.Tokens.spacingMd
+    readonly property int headHeight: 40
+    readonly property int searchHeight: 36
+    readonly property int rowHeight: 34
+    // The leader runs from the name end + 10 px to the trailing slot − 8 px
+    // and gives its space to long names.
+    readonly property int leaderGap: 10
+    readonly property int leaderEndGap: 8
+
+    width: compact ? railWidth : (cardWidth >= 1100 ? wideWidth : narrowWidth)
     // Transparent — the shell's HUD card (pure black) shows beneath; painting
     // this column opaque would square off the window's left corners.
     color: "transparent"
     radius: 0
 
-    // Right border separates sidebar from content area.
+    // Index / content divider — the quietest hairline of the edge ladder.
     Rectangle {
         anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
         width: 1
-        color: sidebarRoot.compact ? Config.ThemeConfig.colors.border
-                                   : Config.HudConfig.borderHi
+        color: Config.ThemeConfig.colors.outlineVariant
     }
 
     // =========================================================================
-    // LAYOUT — logo block → nav → spacer → search → session
+    // LAYOUT — head → search field → numbered rows (no foot)
     // =========================================================================
     ColumnLayout {
         anchors.fill: parent
-        anchors.topMargin: 16
-        anchors.bottomMargin: 16
-        spacing: 4
+        anchors.topMargin: Config.Tokens.spacingLg
+        anchors.bottomMargin: Config.Tokens.spacingLg
+        spacing: 0
 
-        // --- Logo block (mock: amber diamond in a bordered box + title) ------
+        // --- HEAD — wordmark · REV ------------------------------------------
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: sidebarRoot.compact ? 40 : 44
+            Layout.preferredHeight: sidebarRoot.headHeight
+            Layout.bottomMargin: Config.Tokens.spacingSm
+            visible: !sidebarRoot.compact
 
-            RowLayout {
-                anchors.centerIn: parent
-                spacing: 10
+            Column {
+                anchors {
+                    left: parent.left
+                    leftMargin: sidebarRoot.inset
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: Config.Tokens.spacingXs
 
-                Rectangle {
-                    width: 28; height: 28; radius: 4
-                    color: Config.HudConfig.well
-                    border.color: Config.ThemeConfig.tint(Config.HudConfig.amber, 0.70)
-                    border.width: 1
-                    // soft amber halo (mock shadow-[0_0_10px_rgba(255,122,0,.3)])
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: parent.width + 10; height: parent.height + 10
-                        radius: 8
-                        color: Config.ThemeConfig.tint(Config.HudConfig.amber, 0.10)
-                        z: -1
-                    }
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 12; height: 12
-                        rotation: 45
-                        color: Config.HudConfig.amber
-                    }
+                Text {
+                    text: "NIXOS CONTROL"
+                    color: Config.ThemeConfig.colors.text
+                    font.family: Config.SettingsConfig.fontFamily
+                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
+                    font.bold: true
+                    font.letterSpacing: 1
                 }
 
-                ColumnLayout {
-                    visible: !sidebarRoot.compact
-                    spacing: 1
-                    Text {
-                        text: "NIXOS CONTROL"
-                        color: Config.HudConfig.textHi
-                        font.family: Config.HudConfig.fontData
-                        font.pixelSize: 11
-                        font.bold: true
-                        font.letterSpacing: 1.6
-                    }
-                    Text {
-                        text: "REV " + (sidebarRoot.metrics && sidebarRoot.metrics.osVersion !== ""
-                                        ? sidebarRoot.metrics.osVersion : "HUD") + " · HUD"
-                        color: Config.HudConfig.textFaint
-                        font.family: Config.HudConfig.fontData
-                        font.pixelSize: 8
-                        font.letterSpacing: 1.0
-                    }
+                // Real state only: the line hides until the metrics are
+                // attached (the bar is not: this tree lives in its process).
+                Text {
+                    readonly property string osVersion: sidebarRoot.metrics
+                                                       && sidebarRoot.metrics.osVersion
+                                                      ? sidebarRoot.metrics.osVersion : ""
+                    visible: osVersion !== ""
+                    text: "REV " + osVersion
+                    color: Config.ThemeConfig.colors.textDim
+                    font.family: Config.ControlConfig.fontNerd
+                    font.pixelSize: Config.ControlConfig.fontSmall
+                    font.features: { "tnum": 1 }
                 }
             }
         }
 
-        // --- Divider ----------------------------------------------------------
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            Layout.topMargin: 8
-            Layout.bottomMargin: 12
-            color: sidebarRoot.compact ? Config.ThemeConfig.colors.border
-                                       : Config.HudConfig.borderHi
-        }
-
-        // --- NAV ITEMS --------------------------------------------------------
-        Repeater {
-            model: sidebarRoot.tabModel
-
-            delegate: ColumnLayout {
-                id: navItem
-                Layout.fillWidth: true
-                spacing: 0
-
-                readonly property int  tabIndex: index
-                readonly property bool isActive: sidebarRoot.currentIndex === tabIndex
-
-                // ---- the item itself ----
-                Item {
-                    Layout.fillWidth: true
-                    height: sidebarRoot.compact ? 56 : 34
-
-                    // Left accent border — top-level active indicator.
-                    Rectangle {
-                        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                        width: 2
-                        color: navItem.isActive ? Config.HudConfig.amber : "transparent"
-                        Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutQuad } }
-                    }
-
-                    // compact: icon-over-label (legacy, unchanged)
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 4
-                        visible: sidebarRoot.compact
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: modelData.icon
-                            font.pixelSize: 18
-                            font.family: Config.SettingsConfig.fontFamily
-                            color: navItem.isActive
-                                   ? Config.ThemeConfig.colors.accent
-                                   : navHover.containsMouse
-                                     ? Config.ThemeConfig.colors.text
-                                     : Config.ThemeConfig.colors.textDim
-                            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutQuad } }
-                        }
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: modelData.label
-                            font.pixelSize: 6
-                            font.bold: true
-                            font.family: Config.SettingsConfig.fontFamily
-                            font.letterSpacing: 0.5
-                            color: navItem.isActive
-                                   ? Config.ThemeConfig.colors.accent
-                                   : Config.ThemeConfig.colors.textDim
-                            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutQuad } }
-                        }
-                    }
-
-                    // labeled: icon · label
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 12
-                        spacing: 10
-                        visible: !sidebarRoot.compact
-
-                        Text {
-                            text: modelData.icon
-                            font.pixelSize: 13
-                            font.family: Config.SettingsConfig.fontFamily
-                            color: navItem.isActive ? Config.HudConfig.amber
-                                  : navHover.containsMouse ? Config.HudConfig.textBody
-                                  : Config.HudConfig.textMid
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            text: modelData.label
-                            font.family: Config.HudConfig.fontData
-                            font.pixelSize: 10
-                            font.bold: true
-                            font.letterSpacing: 1.4
-                            color: navItem.isActive ? Config.HudConfig.textHi
-                                  : navHover.containsMouse ? Config.HudConfig.textBody
-                                  : Config.HudConfig.textMid
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                        }
-                    }
-
-                    MouseArea {
-                        id: navHover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: sidebarRoot.tabSelected(navItem.tabIndex)
-                    }
-                }
-
-            }
-        }
-
-        Item { Layout.fillHeight: true }   // push everything up
-
-        // --- SEARCH — labeled: full-width chip; compact: legacy 40px icon -----
+        // --- SEARCH FIELD — directly under the head -------------------------
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 44
+            Layout.preferredHeight: sidebarRoot.compact ? 40 : sidebarRoot.searchHeight
+            Layout.bottomMargin: Config.Tokens.spacingMd
 
-            // compact legacy chip
+            // labeled: square, one 1 px edge, no fill
             Rectangle {
-                id: searchChip
+                x: sidebarRoot.inset
+                y: 0
+                width: parent.width - 2 * sidebarRoot.inset
+                height: sidebarRoot.searchHeight
+                visible: !sidebarRoot.compact
+                radius: 0
+                // A Rectangle's default fill is white: the field is its edge only.
+                color: "transparent"
+                border.width: 1
+                border.color: sidebarRoot.searchLit
+                              ? Config.ThemeConfig.colors.accent
+                              : Config.ThemeConfig.colors.outline
+                Behavior on border.color { ColorAnimation { duration: Config.MotionConfig.snap } }
+
+                Text {
+                    anchors {
+                        left: parent.left
+                        leftMargin: Config.Tokens.spacingMd
+                        verticalCenter: parent.verticalCenter
+                    }
+                    text: "SEARCH SETTINGS"
+                    color: sidebarRoot.searchLit ? Config.ThemeConfig.colors.text
+                                                 : Config.ThemeConfig.colors.textDim
+                    font.family: Config.SettingsConfig.fontFamily
+                    font.pixelSize: Config.SettingsConfig.fontSizeSmall
+                    font.letterSpacing: 1
+                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                }
+
+                // Key hint for the in-index search (S19b binds the key).
+                Text {
+                    anchors {
+                        right: parent.right
+                        rightMargin: Config.Tokens.spacingMd
+                        verticalCenter: parent.verticalCenter
+                    }
+                    text: "/"
+                    color: Config.ThemeConfig.colors.textDim
+                    font.family: Config.ControlConfig.fontNerd
+                    font.pixelSize: Config.ControlConfig.fontSmall
+                }
+            }
+
+            // compact: the legacy 40 × 40 trigger, square
+            Rectangle {
                 anchors.centerIn: parent
                 visible: sidebarRoot.compact
                 width: 40; height: 40
-                radius: Config.ControlConfig.radiusSmall
-                color: searchArea.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.accent, 0.12)
-                                                : "transparent"
-                border.color: searchArea.containsMouse ? Config.ThemeConfig.colors.accent
-                                                       : Config.ThemeConfig.colors.border
+                radius: 0
+                color: sidebarRoot.searchLit
+                           ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+                           : "transparent"
                 border.width: 1
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on border.color { ColorAnimation { duration: 120 } }
+                border.color: sidebarRoot.searchLit
+                              ? Config.ThemeConfig.colors.accent
+                              : Config.ThemeConfig.colors.outline
+                Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                Behavior on border.color { ColorAnimation { duration: Config.MotionConfig.snap } }
+
                 Text {
                     anchors.centerIn: parent
-                    text: "󰍉"
+                    // Astral PUA code point: "\u{…}", never a 4-digit "\uXXXX".
+                    text: "\u{F0349}"   // nf-md-magnify
+                    color: sidebarRoot.searchLit ? Config.ThemeConfig.colors.accent
+                                                 : Config.ThemeConfig.colors.textDim
                     font.family: Config.ControlConfig.fontNerd
                     font.pixelSize: 16
-                    color: searchArea.containsMouse ? Config.ThemeConfig.colors.accent
-                                                    : Config.ThemeConfig.colors.textDim
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
                 }
             }
 
-            // labeled full-width chip (mock: search button + bordered well)
-            Rectangle {
-                anchors { left: parent.left; right: parent.right }
-                visible: !sidebarRoot.compact
-                height: 34
-                radius: 4
-                color: Config.HudConfig.wellDeep
-                border.color: searchArea.containsMouse
-                              ? Config.ThemeConfig.tint(Config.HudConfig.amber, 0.45)
-                              : Config.HudConfig.borderHi
-                border.width: 1
-                Behavior on border.color { ColorAnimation { duration: 120 } }
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: 8
-                    Text {
-                        text: "󰍉"
-                        font.family: Config.ControlConfig.fontNerd
-                        font.pixelSize: 13
-                        color: searchArea.containsMouse ? Config.HudConfig.amber
-                                                        : Config.HudConfig.textDim
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                    }
-                    Text {
-                        text: "SEARCH"
-                        font.family: Config.HudConfig.fontData
-                        font.pixelSize: 9
-                        font.bold: true
-                        font.letterSpacing: 1.2
-                        color: Config.HudConfig.textFaint
-                    }
-                }
-            }
-
+            // One click target for both modes: it opens the floating palette.
             MouseArea {
                 id: searchArea
-                anchors.fill: parent
+                x: sidebarRoot.compact ? (parent.width - width) / 2 : 0
+                y: sidebarRoot.compact ? (parent.height - height) / 2 : 0
+                width: sidebarRoot.compact ? 40 : parent.width
+                height: sidebarRoot.compact ? 40 : parent.height
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: sidebarRoot.searchRequested()
             }
         }
 
-        // (The SESSION card lived here until it duplicated the header's
-        // identity badge — NIKOS twice. Identity stays in the header only.)
+        // --- NUMBERED ROWS — numeral · name · leader · tail ----------------
+        Repeater {
+            model: sidebarRoot.tabModel
+
+            delegate: Item {
+                id: navRow
+
+                readonly property int tabIndex: index
+                readonly property bool isActive: sidebarRoot.currentIndex === navRow.tabIndex
+                // Sub-pages of this entry — only the two folders carry any.
+                readonly property int subCount: modelData.subs ? modelData.subs.length : 0
+
+                Layout.fillWidth: true
+                Layout.preferredHeight: sidebarRoot.rowHeight
+
+                // Selection wash: the only mark of the current row.
+                Rectangle {
+                    x: sidebarRoot.inset - Config.Tokens.spacingSm
+                    y: 0
+                    width: parent.width - x
+                    height: parent.height
+                    color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+                    opacity: navRow.isActive ? 1 : 0
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Config.MotionConfig.move
+                            easing.type: Config.MotionConfig.ease
+                        }
+                    }
+                }
+
+                // Hover / press wash over the snap duration.
+                Rectangle {
+                    x: sidebarRoot.inset - Config.Tokens.spacingSm
+                    y: 0
+                    width: parent.width - x
+                    height: parent.height
+                    color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text,
+                                                   rowHover.pressed ? 0.10 : 0.06)
+                    opacity: rowHover.containsMouse || rowHover.pressed ? 1 : 0
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Config.MotionConfig.snap
+                            easing.type: Config.MotionConfig.easeSnap
+                        }
+                    }
+                }
+
+                Text {
+                    id: rowNumeral
+                    x: sidebarRoot.compact ? (parent.width - width) / 2 : sidebarRoot.inset
+                    y: (parent.height - height) / 2
+                    text: modelData.numeral
+                    color: navRow.isActive ? Config.ThemeConfig.colors.accent
+                         : rowHover.containsMouse ? Config.ThemeConfig.colors.text
+                                                   : Config.ThemeConfig.colors.textDim
+                    font.family: Config.ControlConfig.fontNerd
+                    font.pixelSize: Config.ControlConfig.fontLabel
+                    font.features: { "tnum": 1 }
+                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                }
+
+                Text {
+                    id: rowName
+                    visible: !sidebarRoot.compact
+                    x: rowNumeral.x + rowNumeral.width + Config.Tokens.spacingMd
+                    anchors.baseline: rowNumeral.baseline
+                    text: modelData.label
+                    color: navRow.isActive || rowHover.containsMouse
+                           ? Config.ThemeConfig.colors.text
+                           : Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.70)
+                    font.family: Config.SettingsConfig.fontFamily
+                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
+                    font.bold: true
+                    font.letterSpacing: 1
+                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                }
+
+                // Leader: hides before it would crowd the name or the tail.
+                DotRule {
+                    visible: !sidebarRoot.compact && width > 6
+                    anchors.verticalCenter: rowName.verticalCenter
+                    x: rowName.x + rowName.width + sidebarRoot.leaderGap
+                    width: rowTail.x - sidebarRoot.leaderEndGap - x
+                    dotColor: rowHover.containsMouse ? Config.ThemeConfig.colors.outline
+                                                     : Config.ThemeConfig.colors.outlineVariant
+                    Behavior on dotColor { ColorAnimation { duration: Config.MotionConfig.snap } }
+                }
+
+                // Tail: the sub-page count, hidden while the folder is shown.
+                Text {
+                    id: rowTail
+                    visible: !sidebarRoot.compact && navRow.subCount > 0 && !navRow.isActive
+                    x: parent.width - sidebarRoot.trailingInset - width
+                    anchors.baseline: rowName.baseline
+                    text: String(navRow.subCount)
+                    color: Config.ThemeConfig.colors.textDim
+                    font.family: Config.ControlConfig.fontNerd
+                    font.pixelSize: Config.ControlConfig.fontSmall
+                    font.features: { "tnum": 1 }
+                }
+
+                MouseArea {
+                    id: rowHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: sidebarRoot.tabSelected(navRow.tabIndex)
+                }
+            }
+        }
+
+        // --- FOOT — none (Q12): takes the spare height so the rows stay
+        // stacked under the search field instead of spreading down the column.
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+        }
     }
 }
