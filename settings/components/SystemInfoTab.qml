@@ -43,6 +43,8 @@
 // =============================================================================
 
 import QtQuick
+import Quickshell
+import Quickshell.Io
 import QtQuick.Layouts
 import "." as Components
 import "../config" as Config
@@ -50,6 +52,12 @@ import "../services" as Services
 
 Item {
     id: root
+
+    // The card's clock, from the shell (draft §3.2: one clock per card — this
+    // tab's own 1 s Timer went with the masthead, S5). Required on purpose:
+    // a host that forgets it must fail to construct, not freeze on a stale
+    // time.
+    required property date now
 
     // The wallpaper card's OPEN click deep-links to the Wallpaper tab —
     // SettingsWindowShell owns the tab switcher (openWallpapersTab()).
@@ -110,15 +118,55 @@ Item {
     }
 
     // ── command-strip clock (mockup header: "Saturday 09:08:42") ────────────
-    // Gated 1 s Timer (not SystemClock): costs nothing while the window is
-    // hidden, and the tab lives for the whole session once opened.
-    property date hudNow: new Date()
-    Timer {
-        interval: 1000
-        running: root.shown && root.visible
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: root.hudNow = new Date()
+    // The shell's clock (S5): the card's one gated 1 s Timer lives on
+    // SettingsWindowShell and feeds the masthead and this strip.
+    readonly property date hudNow: root.now
+
+    // ── scroll position (the masthead's read marker rides it, S5) ──────────
+    // 0..1 through the page's scrollable span; a page that fits reports 0.
+    readonly property real scrollProgress: {
+        var span = flick.contentHeight - flick.height
+        if (span <= 1)
+            return 0
+        return Math.max(0, Math.min(1, flick.contentY / span))
+    }
+
+    // ── identity (moved from the masthead, S5) ──────────────────────────────
+    // The operator's name and role: `name=…` / `role=…` lines of
+    // ~/.config/ngeran/identity/identity.txt, read through a FileView — the
+    // masthead used to spawn `sh -c cat` for them on every cold load. The
+    // defaults stand while the file is absent (it is on this machine). The
+    // command strip's OWNER chip shows them until the page's hero takes
+    // them over.
+    property string userName: "NIKOS"
+    property string roleText: "NETWORK ENGINEER"
+    readonly property string identityPath: ("" + Quickshell.env("HOME"))
+        + "/.config/ngeran/identity/identity.txt"
+
+    FileView {
+        id: identityFile
+        path: root.identityPath
+        watchChanges: true
+        printErrors: false
+        onLoadedChanged: if (loaded) root._ingestIdentity(text())
+        onFileChanged: reload()
+    }
+
+    function _ingestIdentity(raw) {
+        var lines = String(raw || "").split("\n")
+        for (var i = 0; i < lines.length; i++) {
+            var eq = lines[i].indexOf("=")
+            if (eq <= 0)
+                continue
+            var key = lines[i].slice(0, eq).trim()
+            var value = lines[i].slice(eq + 1).trim()
+            if (value === "")
+                continue
+            if (key === "name")
+                root.userName = value
+            else if (key === "role")
+                root.roleText = value
+        }
     }
 
     // ── row height ──────────────────────────────────────────────────────────
@@ -266,9 +314,11 @@ Item {
         anchors.margins: Config.ControlConfig.space4
         spacing: Config.ControlConfig.space3
 
-        // ── COMMAND STRIP (mockup header centre/right: node · profile · live
-        // clock; the window shell already carries the power actions and the
-        // operator card, so those are not duplicated here) ───────────────────
+        // ── COMMAND STRIP (mockup header centre/right: node · profile ·
+        // owner · live clock; the window shell carries the power actions, so
+        // those are not duplicated here. The OWNER chip is the operator's
+        // name and role, moved here from the masthead in S5; the page's hero
+        // restyles them) ──────────────────────────────────────────────────────
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 24
@@ -302,6 +352,21 @@ Item {
                         Text {
                             text: (root.m && root.m.osCodename) ? root.m.osCodename.toUpperCase() : "—"
                             color: root.cAccent2; font.family: root.fontM; font.pixelSize: 9; font.bold: true
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 20; width: ownerRow.implicitWidth + 16; radius: 10
+                    color: parent.parent.chipBg; border.color: root.cOutline; border.width: 1
+                    Row {
+                        id: ownerRow
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Text { text: "OWNER:"; color: root.cDim; font.family: root.fontM; font.pixelSize: 8; font.letterSpacing: 1; anchors.verticalCenter: parent.verticalCenter }
+                        Text {
+                            text: (root.userName + " · " + root.roleText).toUpperCase()
+                            color: root.cPrimary; font.family: root.fontM; font.pixelSize: 9; font.bold: true
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }

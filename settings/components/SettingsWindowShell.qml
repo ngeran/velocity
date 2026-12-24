@@ -382,8 +382,42 @@ Item {
     }
 
     // =========================================================================
-    // SHARED HEADER — Clock + Identity, spans every tab (not just Dashboard)
+    // MASTHEAD — page numeral, facts row, power strip, tick rule. Spans every
+    // tab. One shell clock feeds it and the SYS INFO command strip.
     // =========================================================================
+
+    // The card's one clock (draft §3.2): a 1 s tick, gated on the window
+    // being shown, so it costs nothing while the card is hidden.
+    property date now: new Date()
+    Timer {
+        id: shellClock
+        interval: 1000
+        running: root.windowShown
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.now = new Date()
+    }
+
+    // The sub-page the masthead names after the tab ("04.3"). CONTROL
+    // publishes it on SharedState; SETTINGS publishes its own the same way
+    // when its sub-rows arrive (S18a).
+    readonly property string currentSubKey: root.currentTabKey === "control"
+        ? (Config.SharedState.controlSection || "")
+        : ""
+
+    // The page in the current slot, and where it is scrolled to (0..1). A
+    // page that scrolls publishes `scrollProgress` (SYS INFO does); a page
+    // without it reports none (-1) and the masthead shows no read marker.
+    // The binding tracks the slot's item, so it stays live when a lazy page
+    // finishes loading after the switch.
+    readonly property var currentSlot: root.currentTab >= 0
+        ? pageSlots.itemAt(root.currentTab)
+        : null
+    readonly property var currentPage: root.currentSlot ? root.currentSlot.item : null
+    readonly property real pageProgress: (root.currentPage
+        && typeof root.currentPage.scrollProgress === "number")
+        ? root.currentPage.scrollProgress
+        : -1
 
     Components.Header {
         id: dashboardHeader
@@ -392,10 +426,12 @@ Item {
             left: navBar.right
             right: parent.right
         }
-        height: 48
+        height: dashboardHeader.implicitHeight
         registry: root.navRegistry
         contextKey: root.currentTabKey
-        live: root.currentTabKey === "dashboard"
+        subKey: root.currentSubKey
+        now: root.now
+        pageProgress: root.pageProgress
         onLogsActivated: root.openLogsTab()
     }
 
@@ -434,6 +470,7 @@ Item {
             id: dashboardPage
             Components.SystemInfoTab {
                 anchors.fill: parent
+                now: root.now
                 onWallpaperRequested: root.openWallpapersTab()
             }
         }
