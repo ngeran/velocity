@@ -24,6 +24,7 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import "../config" as Config
 import "../services" as Services
+import "../lib/nav-registry.mjs" as NavRegistry
 
 Item {
     id: root
@@ -51,14 +52,9 @@ Item {
         }
     }
 
-    readonly property var navItems: [
-        { key: "appearance",    label: "APPEARANCE",    icon: "󰀯" },
-        { key: "desktop",       label: "DESKTOP",       icon: "󰍹" },
-        { key: "bar",           label: "BAR",           icon: "󰒓" },
-        { key: "notifications", label: "NOTIFICATIONS", icon: "󰂚" },
-        { key: "keybinds",      label: "KEYBINDS",      icon: "󰌌" },
-        { key: "about",         label: "ABOUT",         icon: "󰂛" }
-    ]
+    // Rail rows — the SETTINGS sub-pages of the nav registry (one table:
+    // settings/lib/nav-registry.mjs owns keys, labels and glyphs).
+    readonly property var navItems: NavRegistry.SETTINGS_SECTIONS
 
     // ── left rail — the SHARED ControlSectionNav (identical UX to Control / Core) ──
     ControlSectionNav {

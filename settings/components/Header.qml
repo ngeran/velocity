@@ -16,6 +16,7 @@ import QtQuick.Layouts
 import Quickshell.Io
 import "../config" as Config
 import "../services" as Services
+import "../lib/nav-registry.mjs" as NavRegistry
 
 Rectangle {
     id: headerRoot
@@ -35,25 +36,17 @@ Rectangle {
 
     readonly property bool compact: Config.UIScale.compact
 
+    // The nav registry, built by SettingsWindowShell — the title pair for
+    // the active tab reads each entry's crumb and subtitle.
+    property var registry: []
+
     function contextLeft(key) {
-        var m = { "dashboard": "SYSTEM",
-                  "telemetry": "TELEMETRY",
-                  "themes": "APPEARANCE",
-                  "wallpapers": "APPEARANCE",
-                  "control": "CONTROL",
-                  "logs": "JOURNAL",
-                  "settings": "SETTINGS" }
-        return m[key] || ""
+        var tab = NavRegistry.entryOf(headerRoot.registry, key)
+        return tab ? tab.crumb : ""
     }
     function contextRight(key) {
-        var m = { "dashboard": "SYSTEM DASHBOARD",
-                  "telemetry": "INSTRUMENT CLUSTER",
-                  "themes": "THEME ENGINE",
-                  "wallpapers": "WALLPAPERS",
-                  "control": "CONSOLE",
-                  "logs": "SYSTEM LOGS",
-                  "settings": "PREFERENCES" }
-        return m[key] || ""
+        var tab = NavRegistry.entryOf(headerRoot.registry, key)
+        return tab ? tab.subtitle : ""
     }
 
     // Bottom border separates header from content area.

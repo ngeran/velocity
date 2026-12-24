@@ -3,11 +3,11 @@
 // Bento Grid Dashboard — Main Layout Orchestrator (Obsidian Vertical Edition)
 // =============================================================================
 //
-// TAB ORDER (index-significant):
-//   0 System Info | 1 Themes | 2 Wallpapers | 3 Control | 4 Logs | 5 Settings
-//   (The former CORE tab was dissolved: SYSTEM → the dashboard's TELEMETRY +
-//   LCD section, EVENTS → the Logs tab's EVENTS view. openCore deep links
-//   remap in openCoreTab below — the IPC contract is unchanged.)
+// TAB ORDER (index-significant) — the nav registry, settings/lib/nav-registry.mjs:
+//   0 SYS INFO | 1 TELEMETRY | 2 THEMES | 3 WALLPAPERS | 4 CONTROL | 5 LOGS | 6 SETTINGS
+//   (The former CORE tab was dissolved: SYSTEM → the TELEMETRY tab, EVENTS →
+//   the Logs tab's EVENTS view. openCore deep links remap in openCoreTab
+//   below — the IPC contract is unchanged.)
 //
 // PURPOSE:
 //   Main container for all tabs. Delegates tab-0 (System Info — the
@@ -24,6 +24,7 @@ import Quickshell.Io
 import "." as Components
 import "../config" as Config
 import "../services" as Services
+import "../lib/nav-registry.mjs" as NavRegistry
 
 Item {
     id: root
@@ -33,8 +34,14 @@ Item {
     // =========================================================================
 
     property int currentTab: 0
+    // The nav table — one source for the sidebar rows, the Header's title
+    // pair and the search catalog. Keys and order are the contract;
+    // CONTROL's sub-pages come from ControlConfig.sections.
+    readonly property var navRegistry: NavRegistry.buildNavRegistry({
+        controlSections: Config.ControlConfig.sections
+    })
     // Key of the visible tab ("dashboard" | "themes" | …) — read-only probe
-    // for IPC/tests (SettingsWindow.activeTab); tabModel order is the truth.
+    // for IPC/tests (SettingsWindow.activeTab); navRegistry order is the truth.
     readonly property string currentTabKey: {
         var model = navBar.tabModel
         return (root.currentTab >= 0 && root.currentTab < model.length)
@@ -120,30 +127,30 @@ Item {
     // SettingsModule rows) still register per instance when their tab loads.
     function _seedSearchCatalog() {
         var S = Services.SearchIndex
-        // Tab-level entry points. Dashboard/themes/wallpapers had NO search
-        // presence before (their rows never self-registered) — with the lazy
-        // tabs they are the only way a query lands on them at all.
-        S.register({ key: "tab:dashboard",  title: "System Info",       tab: "dashboard",  section: "", keywords: "system info hardware telemetry host uptime power", item: null })
-        S.register({ key: "tab:themes",     title: "Theme Switcher",    tab: "themes",     section: "", keywords: "theme color palette", item: null })
-        S.register({ key: "tab:wallpapers", title: "Wallpapers",        tab: "wallpapers", section: "", keywords: "wallpaper library cycling", item: null })
-        S.register({ key: "tab:control",    title: "Control",           tab: "control",    section: "", keywords: "control console", item: null })
-        S.register({ key: "tab:settings",   title: "Settings",          tab: "settings",   section: "", keywords: "preferences options", item: null })
-        // Section-level entries (was: registered inside the tab bodies).
-        var secs = Config.ControlConfig.sections
-        for (var i = 0; i < secs.length; i++)
-            S.register({ key: "control:" + secs[i].key,
-                title: secs[i].label, tab: "control",
-                section: secs[i].key, keywords: "control section", item: null })
-        // Former CORE sections: the telemetry cluster + LCD controller are
-        // the TELEMETRY tab (2026-11-03 split — openCoreTab lands on it), the
-        // kernel event timeline is a Logs view (openCoreTab/"events" sets it).
-        S.register({ key: "telemetry:cluster", title: "Telemetry + LCD", tab: "telemetry",
-            section: "",
-            keywords: "core engine telemetry lcd deepcool mystique aio tft cluster gpu cpu sensors instrument", item: null })
+        var reg = root.navRegistry
+        // Tab-level entry points, one per registry tab (title, dedupe key and
+        // keywords live in the table). SearchIndex ranks by title, so
+        // registration order does not move a hit. Dashboard/themes/wallpapers
+        // had NO search presence before (their rows never self-registered) —
+        // with the lazy tabs they are the only way a query lands on them.
+        for (var i = 0; i < reg.length; i++) {
+            var tab = reg[i]
+            S.register({ key: tab.searchKey, title: tab.title, tab: tab.key,
+                section: "", keywords: tab.keywords, item: null })
+        }
+        // Section-level entries (was: registered inside the tab bodies): the
+        // CONTROL sub-pages, numbered from the registry.
+        var secs = NavRegistry.entryOf(reg, "control").subs
+        for (var j = 0; j < secs.length; j++)
+            S.register({ key: "control:" + secs[j].key,
+                title: secs[j].label, tab: "control",
+                section: secs[j].key, keywords: "control section", item: null })
+        // Former CORE section: the kernel event timeline is a Logs view (it
+        // is a view inside LOGS, not a numbered sub-page — openCoreTab/
+        // "events" sets it).
         S.register({ key: "logs:events", title: "Kernel Events", tab: "logs",
             section: "events",
             keywords: "kernel xid nvrm boot switch events oops timeline", item: null })
-        S.register({ key: "logs-tab", title: "System Logs", tab: "logs", section: "" })
     }
 
     function searchIpcQuery(q) {
@@ -343,6 +350,7 @@ Item {
             bottom: parent.bottom
         }
         currentIndex: root.currentTab
+        registry: root.navRegistry
         onTabSelected: function(index) {
             root.currentTab = index
         }
@@ -361,6 +369,7 @@ Item {
             right: parent.right
         }
         height: 48
+        registry: root.navRegistry
         contextKey: root.currentTabKey
         live: root.currentTabKey === "dashboard"
         onLogsActivated: root.openLogsTab()

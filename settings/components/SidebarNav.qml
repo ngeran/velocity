@@ -8,14 +8,16 @@
 //            SESSION card.
 //   compact: today's icon rail verbatim.
 //
-// TAB MODEL IS CONTRACT: tabModel keys/order/indices drive the index-signficant
-// Loaders in SettingsWindowShell — never reorder here; if you must insert,
-// renumber every Loader's visitedTabs/opacity/x literals in the same change
-// (done for the TELEMETRY insert, 2026-11-03). (The former CORE tab was
+// TAB KEYS AND ORDER ARE CONTRACT: the rows are the nav registry
+// (settings/lib/nav-registry.mjs), built by SettingsWindowShell and handed in
+// through `registry`. Keys/order/indices drive the index-significant tab
+// plumbing in SettingsWindowShell (visitedTabs, the page Loaders,
+// currentTabKey) — never reorder the registry. (The former CORE tab was
 // dissolved into SYS INFO + LOGS + TELEMETRY; `openCore` deep links remap in
 // SettingsWindowShell.openCoreTab.)
 //
 // PUBLIC API:
+//   property var registry        nav registry entries (the row model)
 //   property int currentIndex
 //   signal tabSelected(int index)
 //   signal searchRequested()
@@ -36,15 +38,13 @@ Rectangle {
     signal tabSelected(int index)
     signal searchRequested()
 
-    readonly property var tabModel: [
-        { key: "dashboard",  label: "SYS INFO",    icon: "⊞" },   // index 0
-        { key: "telemetry",  label: "TELEMETRY",   icon: "◈" },   // index 1  (cluster + LCD, split from SYS INFO 2026-11-03)
-        { key: "themes",     label: "THEMES",      icon: "◑" },   // index 2
-        { key: "wallpapers", label: "WALLPAPERS",  icon: "⬚" },   // index 3
-        { key: "control",    label: "CONTROL",     icon: "⋮" },   // index 4
-        { key: "logs",       label: "LOGS",        icon: "≡" },   // index 5  (in-app journal tab)
-        { key: "settings",   label: "SETTINGS",    icon: "⚙" }    // index 6
-    ]
+    // The nav registry, built by SettingsWindowShell (one table — see the
+    // header). The shell sets it; an empty rail renders until it does.
+    property var registry: []
+    // Row model for the Repeater below and for the shell's index-significant
+    // reads (currentTabKey) — the registry entries as they are: same keys,
+    // order and labels the old literal here carried.
+    readonly property var tabModel: sidebarRoot.registry
 
     readonly property bool compact: Config.UIScale.compact
     readonly property var metrics: Services.HostBridge.metrics
