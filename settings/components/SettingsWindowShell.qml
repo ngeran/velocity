@@ -686,7 +686,7 @@ Item {
         height: open ? 47 + Math.min(results.length, 8) * 34 : 0
         visible: open
         color: Config.ThemeConfig.colors.background
-        border.color: paletteInput.activeFocus ? Config.ThemeConfig.colors.secondary
+        border.color: paletteInput.activeFocus ? Config.ThemeConfig.colors.accent
                                                : Config.ThemeConfig.colors.border
         border.width: 1
         radius: Config.SettingsConfig.radiusMd
@@ -763,7 +763,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 34
                     color: index === searchPalette.activeIndex
-                           ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.secondary, 0.10)
+                           ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.accent, 0.10)
                            : "transparent"
 
                     RowLayout {
@@ -818,8 +818,8 @@ Item {
         z: 50
         visible: false
         opacity: 0
-        color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.secondary, 0.10)
-        border.color: Config.ThemeConfig.colors.secondary
+        color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.accent, 0.10)
+        border.color: Config.ThemeConfig.colors.accent
         border.width: 2
         radius: 6
         SequentialAnimation {

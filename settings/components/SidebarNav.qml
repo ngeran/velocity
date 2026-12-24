@@ -172,7 +172,7 @@ Rectangle {
                             font.pixelSize: 18
                             font.family: Config.SettingsConfig.fontFamily
                             color: navItem.isActive
-                                   ? Config.ThemeConfig.colors.secondary
+                                   ? Config.ThemeConfig.colors.accent
                                    : navHover.containsMouse
                                      ? Config.ThemeConfig.colors.text
                                      : Config.ThemeConfig.colors.textDim
@@ -186,7 +186,7 @@ Rectangle {
                             font.family: Config.SettingsConfig.fontFamily
                             font.letterSpacing: 0.5
                             color: navItem.isActive
-                                   ? Config.ThemeConfig.colors.secondary
+                                   ? Config.ThemeConfig.colors.accent
                                    : Config.ThemeConfig.colors.textDim
                             Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutQuad } }
                         }
@@ -249,9 +249,9 @@ Rectangle {
                 visible: sidebarRoot.compact
                 width: 40; height: 40
                 radius: Config.ControlConfig.radiusSmall
-                color: searchArea.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.secondary, 0.12)
+                color: searchArea.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.accent, 0.12)
                                                 : "transparent"
-                border.color: searchArea.containsMouse ? Config.ThemeConfig.colors.secondary
+                border.color: searchArea.containsMouse ? Config.ThemeConfig.colors.accent
                                                        : Config.ThemeConfig.colors.border
                 border.width: 1
                 Behavior on color { ColorAnimation { duration: 120 } }
@@ -261,7 +261,7 @@ Rectangle {
                     text: "󰍉"
                     font.family: Config.ControlConfig.fontNerd
                     font.pixelSize: 16
-                    color: searchArea.containsMouse ? Config.ThemeConfig.colors.secondary
+                    color: searchArea.containsMouse ? Config.ThemeConfig.colors.accent
                                                     : Config.ThemeConfig.colors.textDim
                     Behavior on color { ColorAnimation { duration: 120 } }
                 }

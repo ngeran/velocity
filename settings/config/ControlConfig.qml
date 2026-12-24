@@ -20,10 +20,11 @@ QtObject {
     readonly property int windowWidth: 680
     readonly property int windowHeight: 680
 
-    // --- Terminal accent — follows the active theme (was a fixed #2E90FA) ---
-    readonly property color accent:     ThemeConfig.colors.secondary
-    readonly property color accentDim:  ThemeConfig.tint(ThemeConfig.colors.secondary, 0.6)
-    readonly property color accentSoft: ThemeConfig.tint(ThemeConfig.colors.secondary, 0.15)
+    // --- Terminal accent — the theme's one selection accent (`colors.accent`),
+    //     so "selected / active" ink is the same everywhere in the shell.
+    readonly property color accent:     ThemeConfig.colors.accent
+    readonly property color accentDim:  ThemeConfig.tint(ThemeConfig.colors.accent, 0.6)
+    readonly property color accentSoft: ThemeConfig.tint(ThemeConfig.colors.accent, 0.15)
 
     // --- Typography ---
     readonly property string fontMono: "JetBrains Mono"
