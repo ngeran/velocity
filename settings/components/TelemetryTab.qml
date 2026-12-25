@@ -87,6 +87,15 @@ Item {
         onTriggered: if (root.m) root.m.extendLease(45)
     }
 
+    // The cluster is wanted while the window is shown, the bar bridge is up
+    // AND the tab item itself is visible. Read through a function, not a bare
+    // binding: while an item is still being created its own `visible` reads
+    // as undefined, and a binding built on it would try to assign undefined
+    // to the Loader's bool.
+    function _clusterWanted() {
+        return root.shown && root.m !== null && root.visible
+    }
+
     // =========================================================================
     // CONTENT — the cluster, at its natural height, on the page inset (draft
     // §3.3: 24 px left, 8 px right; the tab manages its own padding, its
@@ -126,7 +135,7 @@ Item {
             Loader {
                 id: clusterLoader
                 Layout.fillWidth: true
-                active: root.shown && root.visible && root.m !== null
+                active: root._clusterWanted()
                 sourceComponent: Components.CoreSystemPane { }
                 onLoaded: if (root.m) root.m.coreVisible = true
                 onActiveChanged: if (!active && root.m) root.m.coreVisible = false

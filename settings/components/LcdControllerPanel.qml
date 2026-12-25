@@ -7,12 +7,13 @@
 // (no local copies).
 //
 // Since S14 (2026-12-24) the panel is one hairline group of the fixed
-// composition (the synced Card): its name and link on the first line, the
-// display switch on the right of it, then the live preview beside the
-// controls, and the daemon line as the footer. Controls are the documented
-// primitives — CardToggle, ControlSeg, InfoStatRow, HudChip — on ThemeConfig
-// tokens only; the HUD palette and the local segment / slot row that read it
-// are gone.
+// composition (the synced Card), laid out like a product sheet: the device
+// figure on the left, and on the right its name and display switch, its link,
+// then the controls — display mode, screen rotation, the pump state, and the
+// four slot rows. Below 880 px the figure stacks above them. Controls are the
+// documented primitives — CardToggle, ControlSeg, InfoStatRow, HudChip — on
+// ThemeConfig tokens only; the HUD palette and the local segment / slot row
+// that read it are gone.
 //
 // Honest-data substitutions (kept from the mock):
 //   · CONNECTED 60Hz chip ↔ metrics.lcdPresent (pgrep probe) — OFFLINE dim chip
@@ -25,6 +26,10 @@
 //     repaints only when its one ink changes — the display switch, or a theme
 //     swap (the old Canvas kept stale colours through one).
 //   · Display modes ship the three the daemon knows: cpu | gpu | gpu_focus
+//
+// The preview's smallest text is the value face at 10 px (the type floor);
+// the main dial is Doto at 40 px, and its unit glyph is the value face — Doto
+// never goes under Tokens.minDisplayPx.
 //
 // PUBLIC API:
 //   property bool embedded   accepted, not rendered — the panel is one group
@@ -45,7 +50,10 @@ Components.Card {
     readonly property var m: Services.HostBridge.metrics
     readonly property bool daemonUp: !!m && m.lcdPresent
 
-    // ── the device figure ───────────────────────────────────────────────────
+    // ── geometry ─────────────────────────────────────────────────────────────
+    // The figure beside its controls from this width; below it the figure
+    // stacks above them (the page scrolls).
+    readonly property bool wide: width >= 880
     readonly property int deviceSize: 216
     readonly property int screenSize: 180
     readonly property int rimInset: 10         // the dot rim sits between the screen and the bezel
@@ -97,85 +105,22 @@ Components.Card {
     }
 
     // =========================================================================
-    // HEADER — the controller's name and link · the display switch
+    // BODY — the device figure | its name, link and controls
     // =========================================================================
-    RowLayout {
+    GridLayout {
         Layout.fillWidth: true
-        spacing: Config.Tokens.spacingSm
+        columns: root.wide ? 3 : 1
+        columnSpacing: Config.Tokens.spacingMd
+        rowSpacing: Config.Tokens.spacingMd
 
-        Text {
-            text: "DEEPCOOL MYSTIQUE // AIO LCD CONTROLLER"
-            color: Config.ThemeConfig.colors.text
-            font.family: Config.SettingsConfig.fontFamily
-            font.pixelSize: Config.SettingsConfig.fontSizeLabel
-            font.bold: true
-            font.letterSpacing: 1
-            elide: Text.ElideRight
-            Layout.minimumWidth: 0
-            Layout.maximumWidth: implicitWidth
-            Layout.fillWidth: true
-        }
-        Leader { }
-        Caption { text: "AIO DISPLAY" }
-        Toggle {
-            checked: root.lcd.lcdEnabled
-            onToggled: root.lcd.setEnabled(!root.lcd.lcdEnabled)
-        }
-        Figure {
-            text: root.lcd.lcdEnabled ? "ENABLED" : "DISABLED"
-            font.pixelSize: Config.ControlConfig.fontSmall
-            color: root.lcd.lcdEnabled ? Config.ThemeConfig.colors.text : Config.ThemeConfig.colors.textDim
-        }
-        Components.ControlSeg { text: "\u00B0C"; active: root.lcd.unit === "C"; onChosen: root.lcd.setUnit("C") }
-        Components.ControlSeg { text: "\u00B0F"; active: root.lcd.unit === "F"; onChosen: root.lcd.setUnit("F") }
-    }
-
-    // the link, the panel, the config file and the daemon's state
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: Config.Tokens.spacingXs
-        Components.HudChip {
-            text: root.daemonUp ? "CONNECTED 60HZ" : "OFFLINE"
-            accent: root.daemonUp ? Config.ThemeConfig.colors.success : Config.ThemeConfig.colors.textDim
-        }
-        Components.HudChip {
-            text: "2.8\" TFT 640\u00D7480"
-            accent: Config.ThemeConfig.colors.textDim
-        }
-        Caption { text: "PATH" }
-        Figure {
-            text: root.lcd.cfgPath
-            font.pixelSize: Config.ControlConfig.fontSmall
-            color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.70)
-            elide: Text.ElideMiddle
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-        }
-        Caption { text: "DAEMON" }
-        Figure {
-            text: root.daemonUp ? "SYNCED" : "NOT RUNNING"
-            font.pixelSize: Config.ControlConfig.fontSmall
-            color: root.daemonUp ? Config.ThemeConfig.colors.success : Config.ThemeConfig.colors.textDim
-        }
-    }
-
-    // =========================================================================
-    // CONTENT — the live preview | the controls
-    // =========================================================================
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: Config.Tokens.spacingMd
-
-        // ── LEFT: the circular live preview ──────────────────────────────
+        // ── the figure ───────────────────────────────────────────────────
         ColumnLayout {
             Layout.preferredWidth: root.deviceSize
-            spacing: Config.Tokens.spacingSm
-
-            Components.SectionHeader {
-                Layout.fillWidth: true
-                title: "LCD PREVIEW"
-                value: root.daemonUp && root.lcd.lcdEnabled ? "LIVE 60FPS" : ""
-            }
+            Layout.minimumWidth: root.deviceSize
+            Layout.maximumWidth: root.deviceSize
+            Layout.fillHeight: true
+            Layout.alignment: root.wide ? Qt.AlignLeft : Qt.AlignHCenter
+            spacing: Config.Tokens.spacingXs
 
             Item {
                 id: device
@@ -282,8 +227,6 @@ Components.Card {
                                 font.pixelSize: root.dialPx
                             }
                             Text {
-                                // the unit is the value face: Doto never
-                                // goes under Tokens.minDisplayPx
                                 text: mainReadout.unit
                                 anchors.baseline: dial.baseline
                                 color: Config.ThemeConfig.colors.textDim
@@ -342,50 +285,122 @@ Components.Card {
                     }
                 }
             }
+
+            Components.SectionHeader {
+                Layout.fillWidth: true
+                title: "LCD PREVIEW"
+                value: root.daemonUp && root.lcd.lcdEnabled ? "LIVE 60FPS" : ""
+            }
         }
 
-        // the rule between the figure and its controls
+        // the rule between the figure and everything said about it
         Rectangle {
+            visible: root.wide
             Layout.preferredWidth: 1
             Layout.fillHeight: true
             color: Config.ThemeConfig.colors.outlineVariant
         }
 
-        // ── RIGHT: the controls ──────────────────────────────────────────
+        // ── name · link · controls ───────────────────────────────────────
         ColumnLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            spacing: Config.Tokens.spacingMd
+            Layout.fillHeight: true
+            spacing: Config.Tokens.spacingXs
 
-            // LCD DISPLAY MODE
-            ColumnLayout {
+            // the controller's name and the display switch
+            RowLayout {
                 Layout.fillWidth: true
-                spacing: Config.Tokens.spacingXs
-                Components.SectionHeader {
+                spacing: Config.Tokens.spacingSm
+                Text {
+                    text: "DEEPCOOL MYSTIQUE // AIO LCD CONTROLLER"
+                    color: Config.ThemeConfig.colors.text
+                    font.family: Config.SettingsConfig.fontFamily
+                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
+                    font.bold: true
+                    font.letterSpacing: 1
+                    elide: Text.ElideRight
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: implicitWidth
                     Layout.fillWidth: true
-                    title: "LCD DISPLAY MODE"
-                    Caption { text: "QUICKSHELL PROFILE" }
                 }
-                RowLayout {
-                    Layout.fillWidth: true
+                Leader { }
+                Caption { text: "AIO DISPLAY" }
+                Toggle {
+                    checked: root.lcd.lcdEnabled
+                    onToggled: root.lcd.setEnabled(!root.lcd.lcdEnabled)
+                }
+                Figure {
+                    text: root.lcd.lcdEnabled ? "ENABLED" : "DISABLED"
+                    font.pixelSize: Config.ControlConfig.fontSmall
+                    color: root.lcd.lcdEnabled ? Config.ThemeConfig.colors.text : Config.ThemeConfig.colors.textDim
+                }
+                Row {
                     spacing: Config.Tokens.spacingXs
-                    Components.ControlSeg { text: "CPU";    active: root.lcd.mode === "cpu";       onChosen: root.lcd.setMode("cpu") }
-                    Components.ControlSeg { text: "GPU";    active: root.lcd.mode === "gpu";       onChosen: root.lcd.setMode("gpu") }
-                    Components.ControlSeg { text: "GFOCUS"; active: root.lcd.mode === "gpu_focus"; onChosen: root.lcd.setMode("gpu_focus") }
+                    Components.ControlSeg { text: "\u00B0C"; active: root.lcd.unit === "C"; onChosen: root.lcd.setUnit("C") }
+                    Components.ControlSeg { text: "\u00B0F"; active: root.lcd.unit === "F"; onChosen: root.lcd.setUnit("F") }
                 }
             }
 
-            // SCREEN ROTATION | AIO PUMP
+            // the link, the panel, the config file and the daemon's state
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Config.Tokens.spacingXs
+                Components.HudChip {
+                    text: root.daemonUp ? "CONNECTED 60HZ" : "OFFLINE"
+                    accent: root.daemonUp ? Config.ThemeConfig.colors.success : Config.ThemeConfig.colors.textDim
+                }
+                Components.HudChip {
+                    text: "2.8\" TFT 640\u00D7480"
+                    accent: Config.ThemeConfig.colors.textDim
+                }
+                Caption { text: "PATH" }
+                Figure {
+                    text: root.lcd.cfgPath
+                    font.pixelSize: Config.ControlConfig.fontSmall
+                    color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.70)
+                    elide: Text.ElideMiddle
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                }
+                Caption { text: "DAEMON" }
+                Figure {
+                    text: root.daemonUp ? "SYNCED" : "NOT RUNNING"
+                    font.pixelSize: Config.ControlConfig.fontSmall
+                    color: root.daemonUp ? Config.ThemeConfig.colors.success : Config.ThemeConfig.colors.textDim
+                }
+            }
+
+            // the name block ends; the controls begin
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Config.ThemeConfig.colors.outlineVariant }
+
+            // LCD DISPLAY MODE | SCREEN ROTATION | AIO PUMP
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Config.Tokens.spacingLg
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 1
+                    Layout.minimumWidth: 0
+                    spacing: Config.Tokens.spacingXs
+                    Components.SectionHeader {
+                        Layout.fillWidth: true
+                        title: "LCD DISPLAY MODE"
+                        // a note, while the column is wide enough to keep it
+                        // beside the label; the stacked layout drops it
+                        Caption { visible: root.wide; text: "QUICKSHELL PROFILE" }
+                    }
+                    Row {
+                        spacing: Config.Tokens.spacingXs
+                        Components.ControlSeg { text: "CPU";    active: root.lcd.mode === "cpu";       onChosen: root.lcd.setMode("cpu") }
+                        Components.ControlSeg { text: "GPU";    active: root.lcd.mode === "gpu";       onChosen: root.lcd.setMode("gpu") }
+                        Components.ControlSeg { text: "GFOCUS"; active: root.lcd.mode === "gpu_focus"; onChosen: root.lcd.setMode("gpu_focus") }
+                    }
+                }
+                ColumnLayout {
+                    Layout.preferredWidth: 200
                     spacing: Config.Tokens.spacingXs
                     Components.SectionHeader { Layout.fillWidth: true; title: "SCREEN ROTATION" }
-                    RowLayout {
-                        Layout.fillWidth: true
+                    Row {
                         spacing: Config.Tokens.spacingXs
                         Repeater {
                             model: [0, 90, 180, 270]
@@ -399,8 +414,7 @@ Components.Card {
                     }
                 }
                 ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
+                    Layout.preferredWidth: 120
                     spacing: Config.Tokens.spacingXs
                     Components.SectionHeader { Layout.fillWidth: true; title: "AIO PUMP" }
                     // the pump state: a hairline and a text, never a fill
@@ -424,33 +438,45 @@ Components.Card {
                     Layout.fillWidth: true; rule: true
                     label: "MAIN DIAL"
                     value: root.lcd.metricValue(root.lcd.mainTempSource)
-                    Components.ControlSeg { text: "CPU";   active: root.lcd.mainTempSource === "cpu_temp";     onChosen: root.assignSlot("main", "cpu_temp") }
-                    Components.ControlSeg { text: "GPU";   active: root.lcd.mainTempSource === "gpu_temp";     onChosen: root.assignSlot("main", "gpu_temp") }
-                    Components.ControlSeg { text: "COOL";  active: root.lcd.mainTempSource === "coolant_temp"; onChosen: root.assignSlot("main", "coolant_temp") }
-                    Components.ControlSeg { text: "NVME";  active: root.lcd.mainTempSource === "nvme_temp";    onChosen: root.assignSlot("main", "nvme_temp") }
+                    Row {
+                        spacing: Config.Tokens.spacingXs
+                        Components.ControlSeg { text: "CPU";   active: root.lcd.mainTempSource === "cpu_temp";     onChosen: root.assignSlot("main", "cpu_temp") }
+                        Components.ControlSeg { text: "GPU";   active: root.lcd.mainTempSource === "gpu_temp";     onChosen: root.assignSlot("main", "gpu_temp") }
+                        Components.ControlSeg { text: "COOL";  active: root.lcd.mainTempSource === "coolant_temp"; onChosen: root.assignSlot("main", "coolant_temp") }
+                        Components.ControlSeg { text: "NVME";  active: root.lcd.mainTempSource === "nvme_temp";    onChosen: root.assignSlot("main", "nvme_temp") }
+                    }
                 }
                 Components.InfoStatRow {
                     Layout.fillWidth: true; rule: true
                     label: "SUB 1 \u00B7 GPU"
                     value: root.lcd.metricValue(root.lcd.gpuTempSource)
-                    Components.ControlSeg { text: "GPU";   active: root.lcd.gpuTempSource === "gpu_temp";     onChosen: root.assignSlot("gpu", "gpu_temp") }
-                    Components.ControlSeg { text: "CPU";   active: root.lcd.gpuTempSource === "cpu_temp";     onChosen: root.assignSlot("gpu", "cpu_temp") }
-                    Components.ControlSeg { text: "NVME";  active: root.lcd.gpuTempSource === "nvme_temp";    onChosen: root.assignSlot("gpu", "nvme_temp") }
+                    Row {
+                        spacing: Config.Tokens.spacingXs
+                        Components.ControlSeg { text: "GPU";   active: root.lcd.gpuTempSource === "gpu_temp";     onChosen: root.assignSlot("gpu", "gpu_temp") }
+                        Components.ControlSeg { text: "CPU";   active: root.lcd.gpuTempSource === "cpu_temp";     onChosen: root.assignSlot("gpu", "cpu_temp") }
+                        Components.ControlSeg { text: "NVME";  active: root.lcd.gpuTempSource === "nvme_temp";    onChosen: root.assignSlot("gpu", "nvme_temp") }
+                    }
                 }
                 Components.InfoStatRow {
                     Layout.fillWidth: true; rule: true
                     label: "SUB 2 \u00B7 USAGE"
                     value: root.lcd.metricValue(root.lcd.usageSource)
-                    Components.ControlSeg { text: "CPU";   active: root.lcd.usageSource === "cpu_usage";     onChosen: root.assignSlot("usage", "cpu_usage") }
-                    Components.ControlSeg { text: "GPU";   active: root.lcd.usageSource === "gpu_usage";     onChosen: root.assignSlot("usage", "gpu_usage") }
+                    Row {
+                        spacing: Config.Tokens.spacingXs
+                        Components.ControlSeg { text: "CPU";   active: root.lcd.usageSource === "cpu_usage";     onChosen: root.assignSlot("usage", "cpu_usage") }
+                        Components.ControlSeg { text: "GPU";   active: root.lcd.usageSource === "gpu_usage";     onChosen: root.assignSlot("usage", "gpu_usage") }
+                    }
                 }
                 Components.InfoStatRow {
                     Layout.fillWidth: true; rule: true
                     label: "SUB 3 \u00B7 MEM"
                     value: root.lcd.metricValue(root.lcd.ramSource)
-                    Components.ControlSeg { text: "RAM";   active: root.lcd.ramSource === "ram_pct";      onChosen: root.assignSlot("ram", "ram_pct") }
-                    Components.ControlSeg { text: "SWAP";  active: root.lcd.ramSource === "swap_pct";     onChosen: root.assignSlot("ram", "swap_pct") }
-                    Components.ControlSeg { text: "DISK";  active: root.lcd.ramSource === "disk_pct";     onChosen: root.assignSlot("ram", "disk_pct") }
+                    Row {
+                        spacing: Config.Tokens.spacingXs
+                        Components.ControlSeg { text: "RAM";   active: root.lcd.ramSource === "ram_pct";      onChosen: root.assignSlot("ram", "ram_pct") }
+                        Components.ControlSeg { text: "SWAP";  active: root.lcd.ramSource === "swap_pct";     onChosen: root.assignSlot("ram", "swap_pct") }
+                        Components.ControlSeg { text: "DISK";  active: root.lcd.ramSource === "disk_pct";     onChosen: root.assignSlot("ram", "disk_pct") }
+                    }
                 }
             }
 

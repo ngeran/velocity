@@ -63,10 +63,13 @@ ColumnLayout {
     function diskTier(p) { return p >= 85 ? Config.ThemeConfig.colors.error : Config.ThemeConfig.colors.accent }
     function swapTier(p) { return p > 50 ? Config.ThemeConfig.colors.warning : Config.ThemeConfig.colors.accent }
     // A tier colour on text: `text` while the tier is the accent, the
-    // severity colour only when there is one.
+    // severity colour only when there is one. (The palette tokens are hex
+    // strings in ThemeConfig.colors, a tier colour may arrive as either —
+    // both go through Qt.color before they are compared.)
     function tierText(ink) {
-        var a = Config.ThemeConfig.colors.accent
-        return ink.r === a.r && ink.g === a.g && ink.b === a.b
+        var a = Qt.color(Config.ThemeConfig.colors.accent)
+        var c = Qt.color(ink)
+        return c.r === a.r && c.g === a.g && c.b === a.b
                ? Config.ThemeConfig.colors.text : ink
     }
     // A reading vs. a missing one: `text` while the sensor answers, textDim
@@ -190,6 +193,9 @@ ColumnLayout {
 
         Layout.fillWidth: true
         Layout.preferredWidth: 1
+        // every cell of the row is the row's full height, so unequal
+        // quarters still share one top and one bottom for the rules
+        Layout.fillHeight: true
         implicitWidth: content.implicitWidth
                       + (firstInRow ? 0 : Config.Tokens.spacingMd)
                       + (lastInRow ? 0 : Config.Tokens.spacingMd)
@@ -299,7 +305,8 @@ ColumnLayout {
         Components.Card {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            contentSpacing: Config.Tokens.spacingSm
+            Layout.fillHeight: true      // both columns are the taller one
+            contentSpacing: Config.Tokens.spacingXs
 
             Components.SectionHeader {
                 Layout.fillWidth: true
@@ -313,6 +320,7 @@ ColumnLayout {
             // the ring hugs a two-column tile grid
             RowLayout {
                 Layout.fillWidth: true
+                Layout.topMargin: Config.Tokens.spacingXs   // a spacingSm off the header
                 spacing: Config.Tokens.spacingMd
                 Ring {
                     value: root.m.util
@@ -374,7 +382,8 @@ ColumnLayout {
         Components.Card {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            contentSpacing: Config.Tokens.spacingSm
+            Layout.fillHeight: true      // both columns are the taller one
+            contentSpacing: Config.Tokens.spacingXs
 
             Components.SectionHeader {
                 Layout.fillWidth: true
@@ -388,6 +397,7 @@ ColumnLayout {
             // the ring pair with the clock rail to their right
             RowLayout {
                 Layout.fillWidth: true
+                Layout.topMargin: Config.Tokens.spacingXs   // a spacingSm off the header
                 spacing: Config.Tokens.spacingMd
                 Ring {
                     value: root.m.cpuUsage
@@ -430,6 +440,7 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
+                Layout.topMargin: Config.Tokens.spacingXs   // a spacingSm off the pools
                 spacing: Config.Tokens.spacingLg
                 Components.InfoStatRow { Layout.fillWidth: true; Layout.preferredWidth: 1; rule: true
                     label: "EFFECTIVE"; value: root.m.cpuGhz.toFixed(2) + " GHZ" }
@@ -496,7 +507,7 @@ ColumnLayout {
                     segments: 14
                     value: Math.min(110, root.m.cpuTemp) / 110 * 100
                     litColor: root.tempTier(root.m.cpuTemp)
-                    midpointIndex: 11          // the 90° mark
+                    midpointIndex: 11          // the 90 degree mark
                 }
                 Item {
                     Layout.fillWidth: true
