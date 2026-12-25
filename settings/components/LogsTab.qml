@@ -20,6 +20,12 @@
 // former CORE › EVENTS pane (CoreEventsPane over KernelEventReader, gated by
 // the window itself). The journal stream SUSPENDS while EVENTS is shown
 // (streamWanted's mode term) — one "what happened" surface at a time.
+//
+// S17 (settings redesign): the severity chips are ControlSeg segments and
+// the actions BarButtons; MATCHED reads LogService's counters for a
+// severity-only filter (no scan per batch) and only a text search walks
+// the rows, in flight AND on screen; the status dot is static; type
+// tokens and \uXXXX glyphs.
 // =============================================================================
 
 import QtQuick
@@ -34,11 +40,32 @@ Item {
     // ---- view state (filtering is client-side, here — not in the service) ----
     property string sevFilter: "all"        // all | error | warn | info
     property string searchText: ""
-    property int matchCount: 0
+    // Rows matching the active text search (written by recomputeMatches).
+    property int searchMatches: 0
     // "journal" (live tail) | "events" (kernel timeline — former CORE ›
     // EVENTS). Written by the header toggle, the search index ("logs:events")
     // and the openCore "events" deep link.
     property string mode: "journal"
+
+    // ---- MATCHED n / m: a severity-only filter never walks the rows (§5) ----
+    // LogService keeps exact incremental severity counters (it drops the
+    // counter before it trims a row, and parseEntry only ever yields error /
+    // warn / info), so ALL / ERR / WARN / INFO read them through a binding —
+    // zero scans, and a count that lands with the batch. Only a text search
+    // counts rows, into searchMatches.
+    readonly property bool searchActive: searchText.length > 0
+    readonly property int matchCount: searchActive ? searchMatches
+        : sevFilter === "error" ? Services.HostBridge.log.countErr
+        : sevFilter === "warn"  ? Services.HostBridge.log.countWarn
+        : sevFilter === "info"  ? Services.HostBridge.log.countInfo
+        : Services.HostBridge.log.entries.count
+
+    // ---- match gating: the search scan runs only in flight AND on screen ----
+    // Same terms as streamWanted. A hidden tab, the EVENTS view or a window
+    // that is not shown keeps its last count and recounts once when back.
+    readonly property bool matchesWanted: visible && Config.SharedState.dashboardVisible
+                                         && mode === "journal"
+    onMatchesWantedChanged: if (matchesWanted) recomputeMatches()
 
     // ---- stream gating: tab visible AND window shown AND on the journal view ----
     readonly property bool streamWanted: visible && Config.SharedState.dashboardVisible
@@ -53,8 +80,6 @@ Item {
     }
     Component.onDestruction: if (Services.HostBridge.log) Services.HostBridge.log.close("tab")
 
-    readonly property string fontM: Config.ControlConfig.fontMono
-    readonly property string fontN: Config.ControlConfig.fontNerd
 
     function sevColor(sev) {
         if (sev === "error") return Config.ThemeConfig.colors.error
@@ -77,25 +102,20 @@ Item {
                      : Services.HostBridge.log.following  ? Config.ThemeConfig.colors.success
                      : Config.ThemeConfig.colors.warning
                 Layout.alignment: Qt.AlignVCenter
-                SequentialAnimation on opacity {
-                    // T4.3: dashboard-gated (streamWanted idiom) — the pulse
-                    // ran on behind the hidden window.
-                    running: root.visible && Config.SharedState.dashboardVisible; loops: Animation.Infinite
-                    NumberAnimation { from: 0.4; to: 1; duration: 800; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 1; to: 0.4; duration: 800; easing.type: Easing.InOutSine }
-                }
+                // Static status dot (S17): colour alone carries STREAM ERROR / LIVE /
+                // PAUSED — a steady state pulses nothing at rest.
             }
             Text {
-                text: "󰗋"
+                text: "\u{F05CB}"
                 color: Config.ThemeConfig.colors.secondary
-                font.family: root.fontN; font.pixelSize: 16
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeTitle
                 Layout.alignment: Qt.AlignVCenter
             }
             Text {
                 text: "SYSTEM LOGS"
                 color: Config.ThemeConfig.colors.text
                 font.family: Config.SettingsConfig.fontFamily
-                font.pixelSize: 15; font.bold: true; font.letterSpacing: 2
+                font.pixelSize: Config.SettingsConfig.fontSizeBody; font.bold: true; font.letterSpacing: 2
                 Layout.alignment: Qt.AlignVCenter
             }
             Item { Layout.fillWidth: true }
@@ -115,9 +135,9 @@ Item {
             }
             Text {
                 visible: root.mode === "journal"
-                text: "JOURNAL · " + (Services.HostBridge.log.hostName || "—")
+                text: "JOURNAL \u00B7 " + (Services.HostBridge.log.hostName || "\u2014")
                 color: Config.ThemeConfig.colors.textDim
-                font.family: root.fontM; font.pixelSize: 9; font.letterSpacing: 1
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.letterSpacing: 1
                 Layout.alignment: Qt.AlignVCenter
             }
         }
@@ -129,86 +149,57 @@ Item {
             text: "LIVE TAIL  //  journalctl -f -o json  //  CAP " + Services.HostBridge.log.maxEntries +
                   "  //  SYS + USER + KERNEL"
             color: Config.ThemeConfig.colors.textDim
-            font.family: root.fontM; font.pixelSize: 9; font.letterSpacing: 1
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.letterSpacing: 1
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Config.ThemeConfig.colors.border }
 
-        // ---- severity chips + action chips (plain literals — no models) ----
+        // ---- severity segments + action buttons (journal view) ----
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
             visible: root.mode === "journal"
 
-            component SevChip: Rectangle {
-                id: chip
-                property string label: ""
-                property string sev: "all"
-                property int count: 0
-                readonly property bool active: root.sevFilter === chip.sev
-                readonly property color tint: root.sevColor(chip.sev === "all" ? "" : chip.sev)
-                height: 22
-                width: chipLabel.implicitWidth + 16
-                color: active ? Config.ThemeConfig.tint(tint, 0.12) : "transparent"
-                border.color: active ? Config.ThemeConfig.tint(tint, 0.35)
-                                     : Config.ThemeConfig.colors.border
-                border.width: 1
-                Text {
-                    id: chipLabel
-                    anchors.centerIn: parent
-                    text: chip.label + " " + chip.count
-                    color: chip.active ? chip.tint : Config.ThemeConfig.colors.textDim
-                    font.family: root.fontM; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.setFilter(chip.sev)
-                }
+            // Live counts ride the segment labels (ControlSeg's tabular
+            // figures keep a segment's width steady as digits change); a
+            // click on the active segment is ignored by ControlSeg.
+            ControlSeg {
+                text: "ALL " + (Services.HostBridge.log.entries.count || 0)
+                active: root.sevFilter === "all"
+                accent: root.sevColor("")
+                Layout.alignment: Qt.AlignVCenter
+                onChosen: root.setFilter("all")
             }
-
-            SevChip { label: "ALL";  sev: "all";   count: Services.HostBridge.log.entries.count }
-            SevChip { label: "ERR";  sev: "error"; count: Services.HostBridge.log.countErr }
-            SevChip { label: "WARN"; sev: "warn";  count: Services.HostBridge.log.countWarn }
-            SevChip { label: "INFO"; sev: "info";  count: Services.HostBridge.log.countInfo }
+            ControlSeg {
+                text: "ERR " + Services.HostBridge.log.countErr
+                active: root.sevFilter === "error"
+                accent: root.sevColor("error")
+                Layout.alignment: Qt.AlignVCenter
+                onChosen: root.setFilter("error")
+            }
+            ControlSeg {
+                text: "WARN " + Services.HostBridge.log.countWarn
+                active: root.sevFilter === "warn"
+                accent: root.sevColor("warn")
+                Layout.alignment: Qt.AlignVCenter
+                onChosen: root.setFilter("warn")
+            }
+            ControlSeg {
+                text: "INFO " + Services.HostBridge.log.countInfo
+                active: root.sevFilter === "info"
+                accent: root.sevColor("info")
+                Layout.alignment: Qt.AlignVCenter
+                onChosen: root.setFilter("info")
+            }
 
             Item { Layout.fillWidth: true }
 
-            component ActionChip: Rectangle {
-                id: btn
-                property string label: ""
-                signal activated()
-                height: 22
-                width: btnLabel.implicitWidth + 16
-                color: btnMouse.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.secondary, 0.10)
-                                              : "transparent"
-                border.color: btnMouse.containsMouse ? Config.ThemeConfig.colors.secondary
-                                                     : Config.ThemeConfig.colors.border
-                border.width: 1
-                Text {
-                    id: btnLabel
-                    anchors.centerIn: parent
-                    text: btn.label
-                    color: btnMouse.containsMouse ? Config.ThemeConfig.colors.secondary
-                                                  : Config.ThemeConfig.colors.textDim
-                    font.family: root.fontM; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1
-                }
-                MouseArea {
-                    id: btnMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: btn.activated()
-                }
-            }
-
-            ActionChip {
-                label: Services.HostBridge.log.following ? "󰏤 PAUSE" : "󰐊 RESUME"
+            BarButton {
+                label: Services.HostBridge.log.following ? "PAUSE" : "RESUME"
                 onActivated: Services.HostBridge.log.following ? Services.HostBridge.log.pause()
                                                            : Services.HostBridge.log.resume()
             }
-            ActionChip { label: "󰑐 REFRESH"; onActivated: Services.HostBridge.log.refresh() }
-            ActionChip { label: "󰀍 CLEAR";   onActivated: Services.HostBridge.log.clear() }
+            BarButton { label: "REFRESH"; onActivated: Services.HostBridge.log.refresh() }
+            BarButton { label: "CLEAR";   onActivated: Services.HostBridge.log.clear() }
         }
 
         // ---- search field + matched count (journal view) ----
@@ -228,13 +219,13 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 4
                     background: null
-                    placeholderText: "SEARCH — UNIT OR MESSAGE"
+                    placeholderText: "SEARCH \u2014 UNIT OR MESSAGE"
                     color: Config.ThemeConfig.colors.text
                     placeholderTextColor: Config.ThemeConfig.tint(Config.ThemeConfig.colors.textDim, 0.6)
                     selectionColor: Config.ThemeConfig.colors.secondary
                     selectedTextColor: Config.ThemeConfig.colors.background
-                    font.family: root.fontM
-                    font.pixelSize: 10
+                    font.family: Config.ControlConfig.fontNerd
+                    font.pixelSize: Config.ControlConfig.fontSmall
                     selectByMouse: true
                     onTextChanged: searchDebounce.restart()
                 }
@@ -243,7 +234,7 @@ Item {
             Text {
                 text: "MATCHED " + root.matchCount + " / " + Services.HostBridge.log.entries.count
                 color: Config.ThemeConfig.colors.textDim
-                font.family: root.fontM; font.pixelSize: 9; font.letterSpacing: 1
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.letterSpacing: 1
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Config.ThemeConfig.colors.border; visible: root.mode === "journal" }
@@ -289,13 +280,13 @@ Item {
                         Text {
                             text: model.timeLabel
                             color: Config.ThemeConfig.colors.textDim
-                            font.family: root.fontM; font.pixelSize: 10
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                         }
                         Text {
                             width: 190
                             text: model.unit + (model.pid ? "[" + model.pid + "]" : "")
                             color: root.sevColor(model.severity)
-                            font.family: root.fontM; font.pixelSize: 10; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             elide: Text.ElideMiddle
                         }
                         Text {
@@ -304,7 +295,7 @@ Item {
                             color: model.severity === "error" ? Config.ThemeConfig.colors.error
                                  : model.severity === "warn"  ? Config.ThemeConfig.colors.warning
                                  : Config.ThemeConfig.colors.text
-                            font.family: root.fontM; font.pixelSize: 10
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                             elide: Text.ElideRight
                         }
                     }
@@ -321,9 +312,9 @@ Item {
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: Services.HostBridge.log.unreadable ? "󰅖"
-                             : Services.HostBridge.log.entries.count === 0 ? "󰔛" : "󰍉"
-                        font.family: root.fontN; font.pixelSize: 24
+                        text: Services.HostBridge.log.unreadable ? "\u{F0156}"
+                             : Services.HostBridge.log.entries.count === 0 ? "\u{F051B}" : "\u{F0349}"
+                        font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeHeadline
                         color: Services.HostBridge.log.unreadable ? Config.ThemeConfig.colors.error
                              : Config.ThemeConfig.colors.textDim
                     }
@@ -335,17 +326,17 @@ Item {
                         color: Services.HostBridge.log.unreadable ? Config.ThemeConfig.colors.error
                              : Config.ThemeConfig.colors.textDim
                         font.family: Config.SettingsConfig.fontFamily
-                        font.pixelSize: 11; font.bold: true; font.letterSpacing: 2
+                        font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 2
                     }
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         visible: Services.HostBridge.log.unreadable || root.matchCount === 0
                         text: Services.HostBridge.log.unreadable
-                              ? "check journal access / group membership — REFRESH to retry"
-                              : "adjust severity or search — CLEAR search resets the view"
+                              ? "check journal access / group membership \u2014 REFRESH to retry"
+                              : "adjust severity or search \u2014 CLEAR search resets the view"
                         color: Config.ThemeConfig.colors.textDim
                         font.family: Config.SettingsConfig.fontFamily
-                        font.pixelSize: 9; font.italic: true
+                        font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.italic: true
                     }
                 }
             }
@@ -373,23 +364,23 @@ Item {
                 color: Services.HostBridge.log.unreadable ? Config.ThemeConfig.colors.error
                      : Services.HostBridge.log.following  ? Config.ThemeConfig.colors.success
                      : Config.ThemeConfig.colors.warning
-                font.family: root.fontM; font.pixelSize: 8; font.letterSpacing: 1
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.letterSpacing: 1
             }
             Text {
                 text: (Services.HostBridge.log.entries.count || 0) + " ENTRIES"
                 color: Config.ThemeConfig.colors.textDim
-                font.family: root.fontM; font.pixelSize: 8; font.letterSpacing: 1
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.letterSpacing: 1
             }
             Text {
                 text: Services.HostBridge.log.following ? "" : "RESUME RE-TAILS THE JOURNAL"
                 color: Config.ThemeConfig.colors.textDim
-                font.family: root.fontM; font.pixelSize: 8; font.letterSpacing: 1
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.letterSpacing: 1
             }
             Item { Layout.fillWidth: true }
         }
     }
 
-    // ---- support objects (same shapes as LogsOverlay) ----
+    // ---- support objects (the search debounce; LogsOverlay keeps its own) ----
 
     Timer {
         id: searchDebounce
@@ -400,6 +391,9 @@ Item {
         }
     }
 
+    // Only a text search needs the rows walked, and only while the tab is on
+    // screen: batches that land under a search re-count after one quiet gap
+    // (restart = one scan per burst). A severity-only filter never arms it.
     Timer {
         id: matchTimer
         interval: 250
@@ -407,7 +401,9 @@ Item {
     }
     Connections {
         target: Services.HostBridge.log.entries
-        function onCountChanged() { matchTimer.restart() }
+        function onCountChanged() {
+            if (root.matchesWanted && root.searchActive) matchTimer.restart()
+        }
     }
 
     function setFilter(sev) {
@@ -416,19 +412,18 @@ Item {
         Qt.callLater(function() { list.positionViewAtBeginning() })
     }
 
+    // Counts the active text search into searchMatches. With no search there
+    // is nothing to walk — matchCount's binding reads the service counters.
     function recomputeMatches() {
+        if (!matchesWanted || !searchActive) return
         var m = Services.HostBridge.log.entries
-        if (sevFilter === "all" && (searchText === null || searchText.length === 0)) {
-            matchCount = m.count
-            return
-        }
         var n = 0
-        var q = (searchText || "").toLowerCase()
+        var q = searchText.toLowerCase()
         for (var i = 0; i < m.count; i++) {
             var r = m.get(i)
             if (Services.HostBridge.log.rowMatches(r.severity, r.message, r.unit, sevFilter, q))
                 n++
         }
-        matchCount = n
+        searchMatches = n
     }
 }

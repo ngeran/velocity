@@ -8,6 +8,9 @@
 // Fixed composition (§6.1 — no scrolling): spec tiles → event timeline card
 // (rows visibility-clamped with honest counts) → stats footer. Crit rows
 // glow error-red; switches/boots stay calm.
+//
+// S17 (settings redesign): square corners, type tokens and \uXXXX glyphs.
+// The spec strip, the timeline and the footer keep their logic.
 // =============================================================================
 
 import QtQuick
@@ -66,19 +69,19 @@ ColumnLayout {
             ]
             delegate: Rectangle {
                 Layout.fillWidth: true; Layout.preferredHeight: 56
-                radius: Config.ControlConfig.radiusPill
+                radius: 0
                 color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.5)
                 border.color: Config.ThemeConfig.colors.outlineVariant; border.width: 1
                 ColumnLayout { anchors.fill: parent; anchors.margins: 8; spacing: 3
                     Text { text: modelData.label; color: modelData.accent
-                           font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                           font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                            font.bold: true; font.letterSpacing: 1.0 }
                     Text { text: modelData.value; color: Config.ThemeConfig.colors.text
-                           font.family: Config.ControlConfig.fontMono; font.pixelSize: 11
+                           font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel
                            elide: Text.ElideRight
                            Layout.fillWidth: true }
                     Text { text: modelData.sub; color: Config.ThemeConfig.colors.textDim
-                           font.family: Config.ControlConfig.fontSans; font.pixelSize: 10 }
+                           font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall }
                 }
             }
         }
@@ -89,7 +92,7 @@ ColumnLayout {
         id: timelineCard
         Layout.fillWidth: true
         Layout.fillHeight: true
-        radius: Config.ControlConfig.radiusCard
+        radius: 0
         color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.5)
         border.color: Config.ThemeConfig.colors.outlineVariant; border.width: 1
 
@@ -104,11 +107,11 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 Text { text: "EVENT TIMELINE"; color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     font.bold: true; font.letterSpacing: 1.0 }
                 Item { Layout.fillWidth: true }
                 Text { text: "NEWEST FIRST"; color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.letterSpacing: 0.8 }
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.letterSpacing: 0.8 }
             }
 
             Item {
@@ -126,7 +129,7 @@ ColumnLayout {
                             width: parent.width
                             visible: index < timelineCard.capacity
                             height: 32
-                            radius: Config.ControlConfig.radiusSmall
+                            radius: 0
                             color: mouse.containsMouse
                                    ? Config.ThemeConfig.tint(Config.ControlConfig.accent, 0.08)
                                    : "transparent"
@@ -137,26 +140,26 @@ ColumnLayout {
 
                                 Text { text: root.shortTime(model.ts)
                                        color: Config.ThemeConfig.colors.textDim
-                                       font.family: Config.ControlConfig.fontMono; font.pixelSize: 10 }
+                                       font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall }
 
                                 Rectangle { Layout.preferredWidth: badgeText.implicitWidth + 10
                                             Layout.preferredHeight: 16
-                                            radius: Config.ControlConfig.radiusSmall
+                                            radius: 0
                                             color: "transparent"
                                             border.width: 1
                                             border.color: root.sevColor(model.sev, model.type)
                                     Text { id: badgeText; anchors.centerIn: parent
                                            text: root.typeBadge(model.type)
                                            color: root.sevColor(model.sev, model.type)
-                                           font.family: Config.ControlConfig.fontMono
-                                           font.pixelSize: 10; font.bold: true } }
+                                           font.family: Config.ControlConfig.fontNerd
+                                           font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true } }
 
                                 Text { Layout.fillWidth: true
                                        text: model.data
                                        color: model.sev === "crit"
                                               ? Config.ThemeConfig.colors.text
                                               : Config.ThemeConfig.colors.textDim
-                                       font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                                       font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                                        elide: Text.ElideMiddle }
                             }
                             MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true }
@@ -167,9 +170,9 @@ ColumnLayout {
                 Text {
                     anchors.centerIn: parent
                     visible: !Services.KernelEventReader.loaded
-                    text: "reading event log…"
+                    text: "reading event log\u2026"
                     color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                 }
 
                 Text {
@@ -177,7 +180,7 @@ ColumnLayout {
                     visible: Services.KernelEventReader.loaded && Services.KernelEventReader.events.count === 0
                     text: "no events on record"
                     color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                 }
             }
 
@@ -186,7 +189,7 @@ ColumnLayout {
                 visible: timelineCard.visibleCount < Services.KernelEventReader.events.count
                 text: "+ " + (Services.KernelEventReader.events.count - timelineCard.visibleCount) + " earlier hidden"
                 color: Config.ThemeConfig.colors.textDim
-                font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                 elide: Text.ElideRight
             }
         }
@@ -198,16 +201,16 @@ ColumnLayout {
 
         Text { text: "TRACKED " + (Services.KernelEventReader.events.count)
                color: Config.ThemeConfig.colors.textDim
-               font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true }
+               font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true }
         Text { text: "BOOTS " + Services.KernelEventReader.bootCount
                color: Config.ThemeConfig.colors.textDim
-               font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true }
+               font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true }
         Text { text: "SWITCHES " + Services.KernelEventReader.switchCount
                color: Config.ThemeConfig.colors.textDim
-               font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true }
+               font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true }
         Item { Layout.fillWidth: true }
-        Text { text: "collector: bar/KernelEventRecorder · log: events.jsonl"
+        Text { text: "collector: bar/KernelEventRecorder \u00B7 log: events.jsonl"
                color: Config.ThemeConfig.colors.textDim; opacity: 0.7
-               font.family: Config.ControlConfig.fontSans; font.pixelSize: 10 }
+               font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall }
     }
 }
