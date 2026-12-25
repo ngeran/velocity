@@ -1,0 +1,50 @@
+  INFO: Launching config: "/tmp/opencode/ryoku-settings/fvtest/shell.qml"
+  INFO: Shell ID: "a5780872b2e956856d7d7c8cc77dc7f0" Path ID "a5780872b2e956856d7d7c8cc77dc7f0"
+  INFO: Saving logs to "/run/user/1000/quickshell/by-id/zwl8b0zkqt/log.qslog"
+  WARN: <Unknown File>: QML ProxyFloatingWindow: Setting `width` is deprecated. Set `implicitWidth` instead.
+  WARN: <Unknown File>: QML ProxyFloatingWindow: Setting `height` is deprecated. Set `implicitHeight` instead.
+  INFO: Configuration Loaded
+ DEBUG qml: EVENT textChanged t=1798167611189 text=""
+ DEBUG qml: EVENT loadFailed t=1798167611190 err=2
+ DEBUG qml: EVENT fileChanged t=1798167611817
+ DEBUG qml: EVENT textChanged t=1798167611817 text="{\"n\":\"A\"}"
+ DEBUG qml: EVENT loaded t=1798167611817 text="{\"n\":\"A\"}"
+ DEBUG qml: EVENT fileChanged t=1798167611818
+ DEBUG qml: EVENT textChanged t=1798167611818 text="{\"n\":\"R1\"}"
+ DEBUG qml: EVENT loaded t=1798167611818 text="{\"n\":\"R1\"}"
+ DEBUG qml: EVENT fileChanged t=1798167611851
+ DEBUG qml: EVENT textChanged t=1798167611851 text="{\"n\":\"R2\"}"
+ DEBUG qml: EVENT loaded t=1798167611851 text="{\"n\":\"R2\"}"
+ DEBUG qml: EVENT fileChanged t=1798167611884
+ DEBUG qml: EVENT textChanged t=1798167611884 text="{\"n\":\"R3\"}"
+ DEBUG qml: EVENT loaded t=1798167611884 text="{\"n\":\"R3\"}"
+ DEBUG qml: EVENT fileChanged t=1798167611917
+ DEBUG qml: EVENT textChanged t=1798167611917 text="{\"n\":\"R4\"}"
+ DEBUG qml: EVENT loaded t=1798167611917 text="{\"n\":\"R4\"}"
+ DEBUG qml: EVENT fileChanged t=1798167611950
+ DEBUG qml: EVENT textChanged t=1798167611950 text="{\"n\":\"R5\"}"
+ DEBUG qml: EVENT loaded t=1798167611950 text="{\"n\":\"R5\"}"
+ DEBUG qml: EVENT fileChanged t=1798167614983
+ DEBUG qml: EVENT textChanged t=1798167614983 text="{\"n\":\"W1\"}"
+ DEBUG qml: EVENT loaded t=1798167614984 text="{\"n\":\"W1\"}"
+ DEBUG qml: EVENT fileChanged t=1798167615015
+ DEBUG qml: EVENT textChanged t=1798167615015 text="{\"n\":\"W2\"}"
+ DEBUG qml: EVENT loaded t=1798167615015 text="{\"n\":\"W2\"}"
+ DEBUG qml: EVENT fileChanged t=1798167615047
+ DEBUG qml: EVENT textChanged t=1798167615047 text="{\"n\":\"W3\"}"
+ DEBUG qml: EVENT loaded t=1798167615047 text="{\"n\":\"W3\"}"
+ DEBUG qml: EVENT fileChanged t=1798167615079
+ DEBUG qml: EVENT textChanged t=1798167615079 text="{\"n\":\"W4\"}"
+ DEBUG qml: EVENT loaded t=1798167615079 text="{\"n\":\"W4\"}"
+ DEBUG qml: EVENT fileChanged t=1798167615111
+ DEBUG qml: EVENT textChanged t=1798167615111 text="{\"n\":\"W5\"}"
+ DEBUG qml: EVENT loaded t=1798167615112 text="{\"n\":\"W5\"}"
+ DEBUG qml: EVENT fileChanged t=1798167618147
+ DEBUG qml: EVENT textChanged t=1798167618147 text=""
+ DEBUG qml: EVENT loadFailed t=1798167618147 err=2
+ DEBUG qml: EVENT fileChanged t=1798167618650
+ DEBUG qml: EVENT textChanged t=1798167618650 text="{\"n\":\"Z\"}"
+ DEBUG qml: EVENT loaded t=1798167618650 text="{\"n\":\"Z\"}"
+ DEBUG qml: MARK reload-unchanged t=1798167627354
+ DEBUG qml: EVENT loaded t=1798167627354 text="{\"n\":\"Z\"}"
+ DEBUG qml: MARK quit t=1798167635353

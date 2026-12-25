@@ -32,7 +32,10 @@ Item {
     property real value: 0              // 0..100 — lit fraction of the ring
     property string valueText: "0"      // the big Doto numeral inside
     property string caption: ""         // mono caption under the numeral
-    property color accent: Config.ThemeConfig.colors.warning
+    // The theme's accent by default: a gauge takes its ink from the active
+    // scheme (owner's rule, 2026-12-24); a caller passes a tier token only
+    // to show a severity.
+    property color accent: Config.ThemeConfig.colors.accent
     property color trackColor: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.20)
 
     onValueChanged: canvas.requestPaint()

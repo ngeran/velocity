@@ -7,7 +7,7 @@
 // Restyled in place (draft §3.9): the bleed that stood behind the fill is
 // gone, and well and fill are square (radius 0: the Square Rule). Nothing
 // renders outside the well any more. Inks are ThemeConfig tokens: the fill
-// defaults to `warning`, the well to a wash of `text` (the clamp flattens
+// defaults to `accent`, the well to a wash of `text` (the clamp flattens
 // the surface tokens to black, and a gauge well has to keep a step against
 // the panel in every theme). `glowAlpha` is kept as an accepted no-op so
 // callers written for the glow still load.
@@ -30,7 +30,10 @@ Rectangle {
 
     property real value: 0          // 0..100
     property real maximum: 100
-    property color fill: Config.ThemeConfig.colors.warning
+    // The theme's accent by default: a gauge takes its ink from the active
+    // scheme (owner's rule, 2026-12-24); a caller passes a tier token only
+    // to show a severity.
+    property color fill: Config.ThemeConfig.colors.accent
     // Accepted for source compatibility and deliberately unread: nothing in
     // this component glows (No-Glow).
     property real glowAlpha: 0.35

@@ -20,9 +20,19 @@
 // metrics engine is leased · 02 the active theme · 03 CYCLE or STATIC ·
 // 04 / 06 the sub-page count, hidden while the folder is open · 05 nothing.
 // A tail is blank when its source is not live — never a stale number — and
-// nothing here polls: each binds to a source that updates itself. Sub-rows
-// (04.1 … 04.5, 06.1 … 06.6) land with the steps that retire the secondary
-// rails (S10a, S18a). The search field is still a click target that opens the
+// nothing here polls: each binds to a source that updates itself.
+//
+// S10a — SUB-ROWS, ONE NUMBERED TREE (Q8). A folder's sub-rows open under it
+// exactly while its tab is current: 30 px leaves on a 22 px indent, each the
+// sub-page numeral (04.1, from the registry's `subs`) · the UPPERCASE label ·
+// a DotRule leader, hung on a 1 px outlineVariant guide. The leaf of the
+// current section carries the same wash and accent numeral as the current
+// row. A leaf click emits subSelected(tabIndex, key): the shell routes it
+// down the section's own opening path. Which folders open is one table
+// (_subRowTabs below) — CONTROL since S10a; S18a adds SETTINGS there when it
+// retires that page's rail. The compact rail has room for numerals only — it
+// never opens a folder (compact screens switch sections through an in-page
+// segment row). The search field is still a click target that opens the
 // floating palette: the input moves in-index with S19b, and until then the
 // pointer resting on the field is its "focused" state.
 //
@@ -35,10 +45,12 @@
 // SettingsWindowShell.openCoreTab.)
 //
 // PUBLIC API:
-//   property var registry        nav registry entries (the row model)
+//   property var registry           nav registry entries (the row model)
+//   readonly property var tabModel  the same entries — what the shell reads
 //   property int currentIndex
-//   property bool windowShown    true while the settings window is on screen
-//   signal tabSelected(int index)
+//   property bool windowShown       true while the settings window is on screen
+//   signal tabSelected(int index)                    a folder or page row was clicked
+//   signal subSelected(int tabIndex, string subKey)  a folder's sub-row was clicked
 //   signal searchRequested()
 // =============================================================================
 
@@ -55,6 +67,7 @@ Rectangle {
     // =========================================================================
     property int currentIndex: 0
     signal tabSelected(int index)
+    signal subSelected(int tabIndex, string subKey)
     signal searchRequested()
 
     // The nav registry, built by SettingsWindowShell (one table — see the
@@ -64,6 +77,23 @@ Rectangle {
     // reads (currentTabKey) — the registry entries as they are: same keys,
     // order and labels the old literal here carried.
     readonly property var tabModel: sidebarRoot.registry
+
+    // FOLDERS THAT OPEN — the switch a step flips when a page retires its own
+    // rail. Keyed by tab key; the value names the SharedState property that
+    // page writes for its current sub-page (the leaf that gets the wash and
+    // the accent numeral). CONTROL since S10a. S18a adds SETTINGS with one
+    // line here, once SettingsModule publishes its section; until then that
+    // folder keeps its rail and shows only its sub-page count.
+    readonly property var _subRowTabs: ({
+        control: "controlSection"
+    })
+
+    // The sub-page a folder marks current ("" = none): the state its page
+    // publishes, read under the name the table gives.
+    function _selectedSubKey(tabKey) {
+        var prop = sidebarRoot._subRowTabs[tabKey]
+        return typeof prop === "string" ? String(Config.SharedState[prop] || "") : ""
+    }
 
     // True while the settings window is on screen (the shell's windowShown).
     // A tail claims "live" only while its page is shown.
@@ -108,9 +138,15 @@ Rectangle {
     // wash bleeds one spacingSm left of it; sub-rows indent 22 px per depth.
     readonly property int inset: Config.Tokens.spacingMd
     readonly property int trailingInset: Config.Tokens.spacingMd
+    readonly property int washX: Config.Tokens.spacingMd - Config.Tokens.spacingSm
     readonly property int headHeight: 40
     readonly property int searchHeight: 36
     readonly property int rowHeight: 34
+    // Sub-rows (draft §3.1): 30 px leaves, one 22 px indent per depth, hung
+    // on a 1 px guide 16 px in — under the folder's numeral column.
+    readonly property int subRowHeight: 30
+    readonly property int subIndent: 22
+    readonly property int guideX: Config.Tokens.spacingLg
     // The leader runs from the name end + 10 px to the trailing slot − 8 px
     // and gives its space to long names.
     readonly property int leaderGap: 10
@@ -283,6 +319,17 @@ Rectangle {
                 readonly property int subCount: modelData.subs ? modelData.subs.length : 0
                 // Which live state the tail shows — the registry's `tail`.
                 readonly property string tailKind: modelData.tail || ""
+                // This entry's sub-rows are live (CONTROL since S10a).
+                readonly property bool hasSubRows: typeof sidebarRoot._subRowTabs[modelData.key] === "string"
+                // The folder is open exactly while its tab is current — a click
+                // on the folder row selects the tab, it never toggles the box —
+                // and never on the compact rail.
+                readonly property bool isOpen: navRow.isActive && navRow.hasSubRows
+                                               && navRow.subCount > 0 && !sidebarRoot.compact
+                // The sub-page marked current while the folder is open ("" =
+                // none, or the folder is shut).
+                readonly property string selectedSubKey: navRow.isActive
+                                                         ? sidebarRoot._selectedSubKey(modelData.key) : ""
 
                 // The tail is live state in the value face: blank when its
                 // source is not live, never a stale number, no polling. Only
@@ -326,104 +373,255 @@ Rectangle {
                                                               + sidebarRoot.leaderGap + sidebarRoot.leaderEndGap))
 
                 Layout.fillWidth: true
-                Layout.preferredHeight: sidebarRoot.rowHeight
+                // The folder row plus its open box: rows below move by exactly
+                // the box height while it eases open or shut.
+                Layout.preferredHeight: sidebarRoot.rowHeight + folder.height
 
-                // Selection wash: the only mark of the current row.
-                Rectangle {
-                    x: sidebarRoot.inset - Config.Tokens.spacingSm
-                    y: 0
-                    width: parent.width - x
-                    height: parent.height
-                    color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
-                    opacity: navRow.isActive ? 1 : 0
-                    Behavior on opacity {
+                // ── THE ROW: numeral · name · leader · tail ──────────────────
+                Item {
+                    id: rowFace
+                    anchors { top: parent.top; left: parent.left; right: parent.right }
+                    height: sidebarRoot.rowHeight
+
+                    // Selection wash: the only mark of the current row.
+                    Rectangle {
+                        x: sidebarRoot.washX
+                        y: 0
+                        width: parent.width - x
+                        height: parent.height
+                        color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+                        opacity: navRow.isActive ? 1 : 0
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Config.MotionConfig.move
+                                easing.type: Config.MotionConfig.ease
+                            }
+                        }
+                    }
+
+                    // Hover / press wash over the snap duration.
+                    Rectangle {
+                        x: sidebarRoot.washX
+                        y: 0
+                        width: parent.width - x
+                        height: parent.height
+                        color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text,
+                                                       rowHover.pressed ? 0.10 : 0.06)
+                        opacity: rowHover.containsMouse || rowHover.pressed ? 1 : 0
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Config.MotionConfig.snap
+                                easing.type: Config.MotionConfig.easeSnap
+                            }
+                        }
+                    }
+
+                    Text {
+                        id: rowNumeral
+                        x: sidebarRoot.compact ? (parent.width - width) / 2 : sidebarRoot.inset
+                        y: (parent.height - height) / 2
+                        text: modelData.numeral
+                        color: navRow.isActive ? Config.ThemeConfig.colors.accent
+                             : rowHover.containsMouse ? Config.ThemeConfig.colors.text
+                                                       : Config.ThemeConfig.colors.textDim
+                        font.family: Config.ControlConfig.fontNerd
+                        font.pixelSize: Config.ControlConfig.fontLabel
+                        font.features: { "tnum": 1 }
+                        Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                    }
+
+                    Text {
+                        id: rowName
+                        visible: !sidebarRoot.compact
+                        x: rowNumeral.x + rowNumeral.width + Config.Tokens.spacingMd
+                        anchors.baseline: rowNumeral.baseline
+                        text: modelData.label
+                        color: navRow.isActive || rowHover.containsMouse
+                               ? Config.ThemeConfig.colors.text
+                               : Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.70)
+                        font.family: Config.SettingsConfig.fontFamily
+                        font.pixelSize: Config.SettingsConfig.fontSizeLabel
+                        font.bold: true
+                        font.letterSpacing: 1
+                        Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                    }
+
+                    // Leader: hides before it would crowd the name or the tail.
+                    DotRule {
+                        visible: !sidebarRoot.compact && width > 6
+                        anchors.verticalCenter: rowName.verticalCenter
+                        x: rowName.x + rowName.width + sidebarRoot.leaderGap
+                        width: rowTail.x - sidebarRoot.leaderEndGap - x
+                        dotColor: rowHover.containsMouse ? Config.ThemeConfig.colors.outline
+                                                         : Config.ThemeConfig.colors.outlineVariant
+                        Behavior on dotColor { ColorAnimation { duration: Config.MotionConfig.snap } }
+                    }
+
+                    // Tail: the row's live state (tailText). A long theme name
+                    // elides inside its limit; it never crowds the name.
+                    Text {
+                        id: rowTail
+                        visible: !sidebarRoot.compact && navRow.tailText !== ""
+                        x: parent.width - sidebarRoot.trailingInset - width
+                        anchors.baseline: rowName.baseline
+                        width: Math.min(implicitWidth, navRow.tailLimit)
+                        elide: Text.ElideRight
+                        text: navRow.tailText
+                        color: Config.ThemeConfig.colors.textDim
+                        font.family: Config.ControlConfig.fontNerd
+                        font.pixelSize: Config.ControlConfig.fontSmall
+                        font.features: { "tnum": 1 }
+                    }
+
+                    MouseArea {
+                        id: rowHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: sidebarRoot.tabSelected(navRow.tabIndex)
+                    }
+                }
+
+                // ── THE OPEN FOLDER: its sub-rows hang on a 1 px guide ───────
+                Item {
+                    id: folder
+                    anchors { top: rowFace.bottom; left: parent.left; right: parent.right }
+                    // Eased over MotionConfig.move; clip reveals the leaves from
+                    // the top of the box as it grows — no stagger (draft §3.1).
+                    height: navRow.isOpen ? subRows.height : 0
+                    clip: true
+                    visible: height > 0
+                    Behavior on height {
                         NumberAnimation {
                             duration: Config.MotionConfig.move
                             easing.type: Config.MotionConfig.ease
                         }
                     }
-                }
 
-                // Hover / press wash over the snap duration.
-                Rectangle {
-                    x: sidebarRoot.inset - Config.Tokens.spacingSm
-                    y: 0
-                    width: parent.width - x
-                    height: parent.height
-                    color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text,
-                                                   rowHover.pressed ? 0.10 : 0.06)
-                    opacity: rowHover.containsMouse || rowHover.pressed ? 1 : 0
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: Config.MotionConfig.snap
-                            easing.type: Config.MotionConfig.easeSnap
+                    // The guide, from under the folder row to the middle of
+                    // the last leaf: outlineVariant, the leaders' ink. It is
+                    // only ever shown while the folder is open, and it is
+                    // never accent.
+                    Rectangle {
+                        x: sidebarRoot.guideX
+                        y: 0
+                        width: 1
+                        height: navRow.subCount > 0
+                                 ? (navRow.subCount - 1) * sidebarRoot.subRowHeight
+                                   + sidebarRoot.subRowHeight / 2
+                                 : 0
+                        color: Config.ThemeConfig.colors.outlineVariant
+                    }
+
+                    Column {
+                        id: subRows
+                        width: parent.width
+
+                        Repeater {
+                            // Built as the folder opens, released once the box
+                            // has finished closing, so no leaf vanishes mid-ease.
+                            // (Reads `visible`, not `height`: the box's height
+                            // notifies on every eased frame, `visible` twice.)
+                            model: navRow.isOpen || folder.visible ? modelData.subs : []
+
+                            delegate: Item {
+                                id: subRow
+
+                                // `modelData` and `index` here are the SUB-PAGE's;
+                                // the folder's own entry stays reachable as navRow.
+                                readonly property string subKey: modelData.key
+                                readonly property bool isSelected: navRow.selectedSubKey === subRow.subKey
+                                readonly property bool lit: subHover.containsMouse
+
+                                width: subRows.width
+                                height: sidebarRoot.subRowHeight
+
+                                // Selection wash on the current section's leaf.
+                                Rectangle {
+                                    x: sidebarRoot.washX
+                                    y: 0
+                                    width: parent.width - x
+                                    height: parent.height
+                                    color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+                                    opacity: subRow.isSelected ? 1 : 0
+                                    Behavior on opacity {
+                                        NumberAnimation {
+                                            duration: Config.MotionConfig.move
+                                            easing.type: Config.MotionConfig.ease
+                                        }
+                                    }
+                                }
+
+                                // Hover / press wash, as on the folder rows.
+                                Rectangle {
+                                    x: sidebarRoot.washX
+                                    y: 0
+                                    width: parent.width - x
+                                    height: parent.height
+                                    color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text,
+                                                                   subHover.pressed ? 0.10 : 0.06)
+                                    opacity: subRow.lit || subHover.pressed ? 1 : 0
+                                    Behavior on opacity {
+                                        NumberAnimation {
+                                            duration: Config.MotionConfig.snap
+                                            easing.type: Config.MotionConfig.easeSnap
+                                        }
+                                    }
+                                }
+
+                                // Numeral in the value face; the folder rows' ink rule.
+                                Text {
+                                    id: subNumeral
+                                    x: sidebarRoot.inset + sidebarRoot.subIndent
+                                    y: (parent.height - height) / 2
+                                    text: modelData.numeral
+                                    color: subRow.isSelected ? Config.ThemeConfig.colors.accent
+                                         : subRow.lit ? Config.ThemeConfig.colors.text
+                                                      : Config.ThemeConfig.colors.textDim
+                                    font.family: Config.ControlConfig.fontNerd
+                                    font.pixelSize: Config.ControlConfig.fontLabel
+                                    font.features: { "tnum": 1 }
+                                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                                }
+
+                                Text {
+                                    id: subName
+                                    x: subNumeral.x + subNumeral.width + Config.Tokens.spacingMd
+                                    anchors.baseline: subNumeral.baseline
+                                    width: Math.min(implicitWidth, parent.width - sidebarRoot.trailingInset - x)
+                                    elide: Text.ElideRight
+                                    text: modelData.label
+                                    color: subRow.isSelected || subRow.lit
+                                           ? Config.ThemeConfig.colors.text
+                                           : Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.70)
+                                    font.family: Config.SettingsConfig.fontFamily
+                                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                                }
+
+                                // Leader to the trailing edge; a leaf has no tail.
+                                DotRule {
+                                    visible: width > 6
+                                    anchors.verticalCenter: subName.verticalCenter
+                                    x: subName.x + subName.width + sidebarRoot.leaderGap
+                                    width: parent.width - sidebarRoot.trailingInset - sidebarRoot.leaderEndGap - x
+                                    dotColor: subRow.lit ? Config.ThemeConfig.colors.outline
+                                                         : Config.ThemeConfig.colors.outlineVariant
+                                    Behavior on dotColor { ColorAnimation { duration: Config.MotionConfig.snap } }
+                                }
+
+                                MouseArea {
+                                    id: subHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: sidebarRoot.subSelected(navRow.tabIndex, subRow.subKey)
+                                }
+                            }
                         }
                     }
-                }
-
-                Text {
-                    id: rowNumeral
-                    x: sidebarRoot.compact ? (parent.width - width) / 2 : sidebarRoot.inset
-                    y: (parent.height - height) / 2
-                    text: modelData.numeral
-                    color: navRow.isActive ? Config.ThemeConfig.colors.accent
-                         : rowHover.containsMouse ? Config.ThemeConfig.colors.text
-                                                   : Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontNerd
-                    font.pixelSize: Config.ControlConfig.fontLabel
-                    font.features: { "tnum": 1 }
-                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
-                }
-
-                Text {
-                    id: rowName
-                    visible: !sidebarRoot.compact
-                    x: rowNumeral.x + rowNumeral.width + Config.Tokens.spacingMd
-                    anchors.baseline: rowNumeral.baseline
-                    text: modelData.label
-                    color: navRow.isActive || rowHover.containsMouse
-                           ? Config.ThemeConfig.colors.text
-                           : Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.70)
-                    font.family: Config.SettingsConfig.fontFamily
-                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
-                    font.bold: true
-                    font.letterSpacing: 1
-                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
-                }
-
-                // Leader: hides before it would crowd the name or the tail.
-                DotRule {
-                    visible: !sidebarRoot.compact && width > 6
-                    anchors.verticalCenter: rowName.verticalCenter
-                    x: rowName.x + rowName.width + sidebarRoot.leaderGap
-                    width: rowTail.x - sidebarRoot.leaderEndGap - x
-                    dotColor: rowHover.containsMouse ? Config.ThemeConfig.colors.outline
-                                                     : Config.ThemeConfig.colors.outlineVariant
-                    Behavior on dotColor { ColorAnimation { duration: Config.MotionConfig.snap } }
-                }
-
-                // Tail: the row's live state (tailText). A long theme name
-                // elides inside its limit; it never crowds the name.
-                Text {
-                    id: rowTail
-                    visible: !sidebarRoot.compact && navRow.tailText !== ""
-                    x: parent.width - sidebarRoot.trailingInset - width
-                    anchors.baseline: rowName.baseline
-                    width: Math.min(implicitWidth, navRow.tailLimit)
-                    elide: Text.ElideRight
-                    text: navRow.tailText
-                    color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontNerd
-                    font.pixelSize: Config.ControlConfig.fontSmall
-                    font.features: { "tnum": 1 }
-                }
-
-                MouseArea {
-                    id: rowHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: sidebarRoot.tabSelected(navRow.tabIndex)
                 }
             }
         }

@@ -5,23 +5,38 @@
 // the Dashboard and the Telemetry + LCD — split them"): the former CORE ›
 // SYSTEM cluster had been dissolved into the bottom of the dashboard scroll;
 // it is now a first-class heavy tab again. What moved 1:1:
-//   • the fixed CoreSystemPane band (load 128 + hero + LCD 348 + precision
-//     fill — 932px since the pane's own header rail came out, see below)
+//   • the CoreSystemPane cluster — since S14 (2026-12-24) a column of hairline
+//     groups: the 50-segment load band, GPU | CPU + MEMORY, the LCD band, the
+//     precision quarters, the footer
 //   • the coreVisible telemetry grant (below — still the ONLY switch for
 //     MetricsService's dmonLoop, history rings and per-core rows)
 // The dashboard keeps its cards and its own 45s metrics lease; this tab holds
 // its own lease while shown (the two kicks are additive — Lease.acquire
 // extends whichever end is later), so either tab feeds independently.
 //
+// COMPOSITION (Q10, S14): fixed and scroll-free at the normal card size. The
+// pane keeps its natural height — nothing here stretches or squeezes it. The
+// page is a Flickable that only scrolls where the card is too short for that
+// height: at the 880x560 floor the hero stacks and the precision quarters
+// fall into two rows (scroll, don't squeeze; draft §3.3). The backdrop grid
+// is gone (draft §5).
+//
 // GRANT LIFECYCLE: onLoaded flips coreVisible on; the loader binding flips it
-// off on window-hide, and Component.onDestruction covers the destroy path
-// (leaving the tab past the fade grace, or the host idle-unload) — a plain
-// Loader-destruction emits no activeChanged, which is exactly how the old
-// embedded copy could have leaked the grant past a tab switch.
+// off on window-hide AND when the tab item itself is no longer visible (S14:
+// `active` also requires `root.visible` — the slot fades to invisible when
+// another tab is chosen), and Component.onDestruction covers the destroy path
+// (the host idle-unload) — a plain Loader-destruction emits no activeChanged,
+// which is exactly how the old embedded copy could have leaked the grant past
+// a tab switch.
 //
 // Deep links: openCore system|lcd land HERE (SettingsWindowShell.openCoreTab);
 // openCore events still remaps to the Logs tab's EVENTS view. The search
 // palette entry moved with it ("telemetry:cluster" → tab "telemetry").
+//
+// PUBLIC API:
+//   property real scrollProgress   0..1 through the page's scrollable span; 0
+//                                   while the page fits (the masthead's read
+//                                   marker rides it, like SYS INFO's)
 // =============================================================================
 
 import QtQuick
@@ -37,9 +52,18 @@ Item {
     readonly property bool shown: Config.SharedState.dashboardVisible
     readonly property var m: Services.HostBridge.metrics
 
-    // ── HUD token (fixed instrument language, theme-independent) ──────────
-    // (only the backdrop grid needs one; the tab carries no header chrome)
-    readonly property color cBorder: Config.HudConfig.borderLo
+    // ── scroll position (the masthead's read marker rides it) ──────────────
+    // Stored, and moved only by the page's offset: content that changes
+    // height (metrics arriving, the loader unloading) changes the span, not
+    // where the page is read, so it must never reach the masthead as a scroll.
+    property real scrollProgress: 0
+
+    function _readProgress() {
+        var span = page.contentHeight - page.height
+        if (span <= 1)
+            return 0
+        return Math.max(0, Math.min(1, page.contentY / span))
+    }
 
     // =========================================================================
     // METRICS KICK — lease while shown (same edges as SystemInfoTab: the
@@ -64,50 +88,49 @@ Item {
     }
 
     // =========================================================================
-    // BACKDROP GRID (the System-Info family decoration, dimmed)
+    // CONTENT — the cluster, at its natural height, on the page inset (draft
+    // §3.3: 24 px left, 8 px right; the tab manages its own padding, its
+    // registry inset is 0). Scrollable only where it overflows.
     // =========================================================================
-    Item {
-        anchors.fill: parent
-        opacity: 0.15
-        Repeater {
-            model: Math.floor(root.width / 40)
-            Rectangle { width: 1; height: root.height; x: index * 40; color: root.cBorder }
+    Flickable {
+        id: page
+        anchors {
+            fill: parent
+            leftMargin: Config.Tokens.spacingXl
+            rightMargin: Config.Tokens.spacingSm
+            topMargin: Config.Tokens.spacingMd
+            bottomMargin: Config.Tokens.spacingSm
         }
-        Repeater {
-            model: Math.floor(root.height / 40)
-            Rectangle { height: 1; width: root.width; y: index * 40; color: root.cBorder }
-        }
-    }
-
-    // =========================================================================
-    // CONTENT — the cluster band, edge to edge, FIXED (user call 2026-11-03:
-    // no scrolling on this page). No tab header (the sidebar label + window
-    // header already name the view) and the pane's own [A] header rail came
-    // out with them. The band fills the viewport EXACTLY — the pane's [E]
-    // precision quarters are its flex band and absorb the delta, so the [F]
-    // footer rail never clips; only a truly shrunken window clips.
-    // =========================================================================
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: Config.ControlConfig.space4
         clip: true
-        spacing: 0
+        contentWidth: width
+        contentHeight: pageCol.height
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        onContentYChanged: root.scrollProgress = root._readProgress()
 
-        // The grant is the load-bearing part: coreVisible is the
-        // ONLY switch for MetricsService's dmonLoop (nvidia-smi
-        // dmon), history rings and per-core rows — the 45s lease
-        // either tab keeps does NOT flip it. Gating on the metrics
-        // identity makes the grant self-heal a bridge re-attach
-        // (new object → reload → re-grant); Component.onDestruction
-        // on the tab root releases it on every unload path.
-        Loader {
-            id: clusterLoader
-            Layout.fillWidth: true
-            Layout.fillHeight: true   // fit the viewport — pane's [E] flexes; no scroll
-            active: root.shown && root.m !== null
-            sourceComponent: Components.CoreSystemPane { anchors.fill: parent }
-            onLoaded: if (root.m) root.m.coreVisible = true
-            onActiveChanged: if (!active && root.m) root.m.coreVisible = false
+        ColumnLayout {
+            id: pageCol
+            width: page.width
+            spacing: Config.Tokens.spacingSm
+
+            // The grant is the load-bearing part: coreVisible is the
+            // ONLY switch for MetricsService's dmonLoop (nvidia-smi
+            // dmon), history rings and per-core rows — the 45s lease
+            // either tab keeps does NOT flip it. Gating on the metrics
+            // identity makes the grant self-heal a bridge re-attach
+            // (new object → reload → re-grant); Component.onDestruction
+            // on the tab root releases it on every unload path. The
+            // `root.visible` term unloads the cluster — and releases the
+            // grant — as soon as the tab item stops being visible, not
+            // only once the whole window hides (S14).
+            Loader {
+                id: clusterLoader
+                Layout.fillWidth: true
+                active: root.shown && root.visible && root.m !== null
+                sourceComponent: Components.CoreSystemPane { }
+                onLoaded: if (root.m) root.m.coreVisible = true
+                onActiveChanged: if (!active && root.m) root.m.coreVisible = false
+            }
         }
     }
 

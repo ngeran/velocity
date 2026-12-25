@@ -36,7 +36,10 @@ Item {
     property real value: 0                 // 0..100
     property int segments: 50
     property int midpointIndex: -1         // -1 = no marker
-    property color litColor: Config.ThemeConfig.colors.warning
+    // The theme's accent by default: a gauge takes its ink from the active
+    // scheme (owner's rule, 2026-12-24); a caller passes a tier token only
+    // to show a severity.
+    property color litColor: Config.ThemeConfig.colors.accent
     property color dimColor: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.20)
     property int segmentGap: 3
     // Accepted for source compatibility and deliberately unread: nothing in

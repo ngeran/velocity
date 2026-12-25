@@ -10,6 +10,8 @@
 //   below — the IPC contract is unchanged.)
 //   The pages are slots in one Repeater over that registry, keyed by tab
 //   key; pageItem(key) is the handle to a loaded page.
+//   A folder's sub-pages are rows of the index (04.1 … 04.5). A sub-row click
+//   arrives as navBar.subSelected and runs through openControlTab(section).
 //
 // PURPOSE:
 //   Main container for all tabs. Delegates tab-0 (System Info — the
@@ -378,6 +380,14 @@ Item {
         onTabSelected: function(index) {
             root.currentTab = index
         }
+        // A sub-row click (04.3 AUDIO) selects the folder's tab AND opens that
+        // section. It takes the folder's existing opening path — the one the
+        // search palette (_navigate) and the openControl* deep links take —
+        // so the lazy page, visitedTabs and the section nudge all run once.
+        onSubSelected: function(tabIndex, subKey) {
+            var entry = root.navRegistry[tabIndex]
+            if (entry && entry.key === "control") root.openControlTab(subKey)
+        }
         onSearchRequested: searchPalette.openPalette()
     }
 
@@ -513,8 +523,8 @@ Item {
             Components.LogsTab { anchors.fill: parent }
         }
 
-        // TAB 6: SETTINGS (rail + fixed panes — SettingsModule; same
-        // architecture as Control. Extracted from the former inline
+        // TAB 6: SETTINGS (rail + fixed panes — SettingsModule, the one page
+        // that still carries a section rail. Extracted from the former inline
         // scrolling block. Settings are managed by SettingsConfigService and persisted on every change.)
         Component {
             id: settingsPage

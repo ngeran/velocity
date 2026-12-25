@@ -1,12 +1,32 @@
 // =============================================================================
-// TerminalBody.qml — fixed-composition content pane (NO SCROLLING)
+// TerminalBody.qml — CONTROL's content pane (fixed composition, NO SCROLLING)
 // =============================================================================
-// Per ui-refresh SKILL.md §1.7/§6.1 the pane is a fixed composition:
-// header card → active section view (fills the remaining height, viewport-fit
-// pattern). The old ACTIVITY console strip (CommandService tail) was removed:
-// every logged action already has inline feedback (scan spinner, badges,
-// state chips) and the strip cost each section ~60px of pane height.
-// Header strings are read-only bindings; state stays in the services.
+// The pane is a fixed composition (ui-refresh SKILL.md §1.7/§6.1): page head →
+// NETWORK page tabs (WIFI | ENGINEER) → the section view, which fills the
+// remaining height (viewport-fit pattern). Header strings are read-only
+// bindings; state stays in the services.
+//
+// ONE VIEW ON SCREEN, EACH BUILT AT ITS FIRST SHOW (S10a). The six section
+// views used to sit here always built, visibility-gated only: five hidden
+// trees (and their Repeaters) stayed alive and relaid out behind the one on
+// screen. Each is a Loader now. It turns on the first time its page is the
+// one on screen and then STAYS loaded for the page's life — the policy the
+// shell gives its LIGHT tabs (the registry marks CONTROL `heavy: false`):
+// nothing is rebuilt on a section or tab switch, no transient state is lost
+// (the engineer page's scroll, a half-typed wifi password, the plugin
+// filter) and nothing re-forks — PluginsView's construction opens the plugin
+// manager's section gate, which runs the trash listing once. Unloading is
+// not free, so it is not done.
+//
+// A view keeps the `visible` binding it carried before, on the pane's own
+// state (the Components below), so the gates that read its visibility —
+// WifiListView's 10 s tick, PluginsView's section gate → the manager's 5 s
+// refresh — see exactly what they saw: true on screen, false on every later
+// hide. What a Loader changes is the first appearance: a view is born on
+// screen, so no `visible` change fires for it. The on-show refresh that
+// change used to carry is run from the Loader's onLoaded instead (_nudge).
+// The view files are untouched: every public API and refresh function is
+// the view's own.
 // =============================================================================
 
 import QtQuick
@@ -21,13 +41,89 @@ Rectangle {
     property string netPage: "wifi"   // network section's inner page: wifi | engineer
 
     color: Config.ThemeConfig.colors.background
-    radius: Config.ControlConfig.radiusCard
+    radius: 0
     clip: true
 
+    // =========================================================================
+    // WHICH VIEW IS BUILT
+    // =========================================================================
+    // The view on screen. NETWORK carries two pages (WIFI | ENGINEER); every
+    // other section is one view under its own key.
+    readonly property string currentView: activeSection === "network" ? netPage : activeSection
+
+    // The keys of the views that have been on screen. A view loads the first
+    // time it is current and is never released (see the header).
+    property var _loaded: ({})
+    function _retain(key) {
+        if (!key || body._loaded[key] === true) return
+        var next = Object.assign({}, body._loaded)
+        next[key] = true
+        body._loaded = next
+    }
+    onCurrentViewChanged: body._retain(body.currentView)
+    Component.onCompleted: body._retain(body.currentView)
+
+    // The refresh a view ran in its own onVisibleChanged at every show. It
+    // still runs on every later show (the view keeps that binding); this
+    // covers the first appearance, when no change signal fires.
+    // WifiListView re-reads the bar's last speed-test line — a FileView
+    // reload, no fork.
+    function _nudge(key) {
+        if (key !== "wifi") return
+        var network = Services.HostBridge.network
+        if (network) network.refreshLastTest()
+    }
+
+    // =========================================================================
+    // THE SIX SECTION VIEWS — one Component each, keyed as `currentView` names
+    // them. Only the Loader below ever builds one.
+    // =========================================================================
+    // `visible` is the binding each view carried before the Loaders, on the
+    // same state the Loader reads (`currentView`) — the view's own property,
+    // so what it gates inside itself is unchanged.
+    Component {
+        id: wifiView
+        WifiListView { visible: body.currentView === "wifi" }
+    }
+    Component {
+        id: engineerView
+        NetworkEngineerView { visible: body.currentView === "engineer" }
+    }
+    Component {
+        id: bluetoothView
+        BtDeviceListView { visible: body.currentView === "bluetooth" }
+    }
+    Component {
+        id: audioView
+        SinkListView { visible: body.currentView === "audio" }
+    }
+    Component {
+        id: displayView
+        DisplayControlView {
+            dash: body.dash
+            visible: body.currentView === "display"
+        }
+    }
+    Component {
+        id: pluginsView
+        PluginsView { visible: body.currentView === "plugins" }
+    }
+    readonly property var _views: [
+        { key: "wifi",      view: wifiView },
+        { key: "engineer",  view: engineerView },
+        { key: "bluetooth", view: bluetoothView },
+        { key: "audio",     view: audioView },
+        { key: "display",   view: displayView },
+        { key: "plugins",   view: pluginsView }
+    ]
+
+    // =========================================================================
+    // THE PANE
+    // =========================================================================
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Config.ControlConfig.space3
-        spacing: Config.ControlConfig.space2
+        anchors.margins: Config.Tokens.spacingMd
+        spacing: Config.Tokens.spacingSm
 
         // --- Section header card ---
         // NETWORK and DISPLAY render their own full mockup headers (breadcrumb ·
@@ -43,93 +139,55 @@ Rectangle {
         }
 
         // --- NETWORK page tabs (WIFI | ENGINEER) — network section only ---
+        // One ControlSeg per page: the same square hairline segment as every
+        // other multi-state switch on the card.
         RowLayout {
             visible: body.activeSection === "network"
             Layout.fillWidth: true
-            spacing: Config.ControlConfig.space2
+            spacing: Config.Tokens.spacingXs
 
             Repeater {
                 model: [{ key: "wifi", label: "WIFI" }, { key: "engineer", label: "ENGINEER" }]
-                delegate: Rectangle {
-                    required property var modelData
-                    required property int index
-                    Layout.preferredWidth: tabLbl.implicitWidth + 24
-                    Layout.preferredHeight: 24
-                    radius: height / 2
-                    readonly property bool isOn: body.netPage === modelData.key
-                    color: isOn ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.secondary, 0.14) : "transparent"
-                    border.color: isOn ? Config.ThemeConfig.colors.secondary : Config.ThemeConfig.colors.outlineVariant
-                    border.width: 1
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                    Text {
-                        id: tabLbl
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        font.family: Config.ControlConfig.fontMono
-                        font.pixelSize: 9
-                        font.bold: true
-                        font.letterSpacing: 0.8
-                        color: parent.isOn ? Config.ThemeConfig.colors.secondary : Config.ThemeConfig.colors.textDim
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: body.netPage = modelData.key
-                    }
+
+                delegate: ControlSeg {
+                    readonly property string pageKey: modelData.key
+                    text: modelData.label
+                    active: body.netPage === pageKey
+                    onChosen: body.netPage = pageKey
+                    Layout.alignment: Qt.AlignVCenter
                 }
             }
             Item { Layout.fillWidth: true }
         }
 
-        // --- Section views (exactly one visible; it fills the pane) ---
-        WifiListView {
-            visible: body.activeSection === "network" && body.netPage === "wifi"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        }
+        // --- Section views: exactly one on screen; it fills the pane ---
+        // A view fades in over the tab-fade duration when it becomes the one
+        // on screen; the outgoing one hides at once, as it always did.
+        Repeater {
+            model: body._views
 
-        NetworkEngineerView {
-            visible: body.activeSection === "network" && body.netPage === "engineer"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        }
+            delegate: Loader {
+                id: viewLoader
 
-        BtDeviceListView {
-            visible: body.activeSection === "bluetooth"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        }
+                readonly property string viewKey: modelData.key
+                readonly property bool current: body.currentView === viewKey
 
-        SinkListView {
-            visible: body.activeSection === "audio"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        }
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: current
+                opacity: current ? 1 : 0
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Config.MotionConfig.animDurationNormal
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
-        DisplayControlView {
-            visible: body.activeSection === "display"
-            dash: body.dash
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        }
+                active: body._loaded[viewKey] === true
+                sourceComponent: modelData.view
 
-        PluginsView {
-            visible: body.activeSection === "plugins"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                onLoaded: body._nudge(viewLoader.viewKey)
+            }
         }
     }
 }
