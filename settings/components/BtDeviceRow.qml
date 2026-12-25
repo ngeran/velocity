@@ -17,7 +17,7 @@
 // NOTE on click handling: the row MouseArea covers the whole row, so the
 // action button / [×] sub-areas would be shadowed. `propagateComposedEvents`
 // lets the row decline the click (mouse.accepted = false) so it falls through
-// to the buttons beneath — same trick as WifiListRow. All colours are live
+// to the buttons beneath. All colours are live
 // ThemeConfig tokens; none are hardcoded.
 // =============================================================================
 

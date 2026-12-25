@@ -17,7 +17,6 @@ ControlTab 1.0 ControlTab.qml
 ControlSectionNav 1.0 ControlSectionNav.qml
 TerminalBody 1.0 TerminalBody.qml
 WifiListView 1.0 WifiListView.qml
-WifiListRow 1.0 WifiListRow.qml
 BtDeviceListView 1.0 BtDeviceListView.qml
 BtDeviceRow 1.0 BtDeviceRow.qml
 SinkListView 1.0 SinkListView.qml
@@ -44,6 +43,7 @@ NetworkEngineerView 1.0 NetworkEngineerView.qml
 NetworkIpc 1.0 NetworkIpc.qml
 LogsTab 1.0 LogsTab.qml
 Sparkline 1.0 Sparkline.qml
+StatTile 1.0 StatTile.qml
 Header 1.0 Header.qml
 SidebarNav 1.0 SidebarNav.qml
 SettingsBootstrap 1.0 SettingsBootstrap.qml

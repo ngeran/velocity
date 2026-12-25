@@ -30,7 +30,6 @@ ColumnLayout {
     // The TARGETED monitor (selected on the canvas, else focused/first)
     readonly property var mon: Services.MonitorService.target
     readonly property bool hdrOn: mon && mon.colorPreset !== "" && mon.colorPreset !== "srgb"
-    readonly property bool isTargetSelected: Services.MonitorService.selectedName !== ""
 
     // Keep/Revert countdown (service owns the deadline)
     property int revertSecsLeft: 0

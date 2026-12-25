@@ -379,7 +379,6 @@ Item {
             }
             Text { text: "GALLERY_MANAGER: CONNECTED"; color: Config.ThemeConfig.colors.primary; font.family: root.fMono; font.pixelSize: 8; font.bold: true; Layout.alignment: Qt.AlignVCenter }
             Text { text: root.wallpaperDir; color: Config.ThemeConfig.colors.textDim; font.family: root.fMono; font.pixelSize: 8; elide: Text.ElideMiddle; Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter }
-            Text { text: "SYNC: 1000ms"; color: Config.ThemeConfig.colors.secondary; font.family: root.fMono; font.pixelSize: 8; font.bold: true; Layout.alignment: Qt.AlignVCenter }
             Text {
                 // Engine badge: daemon + instance state from `wallpaper-engine status`
                 text: !root.engineAvailable ? "ENG:—"
