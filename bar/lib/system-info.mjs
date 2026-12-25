@@ -121,13 +121,25 @@ export function parseFastfetch(raw, nowMs) {
             }
             if (!isRegular) continue
             if (!d.bytes || !d.bytes.total) continue
+            // fastfetch 2.71 reports `bytes: { free, total }` — no `used`. free
+            // is statfs f_bfree, so total − free is df's "Used"; older builds
+            // carried `used` directly. A row with neither is dropped, never
+            // shown as 0.00 GiB / NaN%. fastfetch writes JSON `null` for a
+            // value it could not read, so the type check comes first:
+            // isFinite(null) is true.
+            var usedBytes = typeof d.bytes.used === "number" ? d.bytes.used : undefined
+            if (usedBytes === undefined && typeof d.bytes.free === "number")
+                usedBytes = d.bytes.total - d.bytes.free
+            if (usedBytes === undefined || !isFinite(usedBytes)) continue
+            if (usedBytes < 0) usedBytes = 0
             if (out.length >= 5) break   // bound the list so the card can't overflow
-            var pct = Math.round(d.bytes.used / d.bytes.total * 100)
+            var pct = Math.round(usedBytes / d.bytes.total * 100)
             var createdDate = d.createTime ? d.createTime.substring(0, 10) : ""
             out.push({
                 dev: d.mountFrom || d.mountpoint || "—",
                 mount: d.mountpoint || "",
-                usedLabel: formatGiB(d.bytes.used),
+                fstype: d.filesystem || "",
+                usedLabel: formatGiB(usedBytes),
                 totalLabel: formatBest(d.bytes.total),
                 pct: pct
             })

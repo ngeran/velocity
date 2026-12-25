@@ -133,7 +133,7 @@ Item {
     property real diskUsedTB: 0
     property real diskTotalTB: 0
     property real diskPct: 0
-    property var disks: []          // [{device,fstype,mount,usedGB,totalGB,pct}] all real data filesystems
+    property var disks: []          // [{device,fstype,mount,usedGB,availGB,totalGB,pct}] all real data filesystems
     // ── memory allocation pools (parseMeminfo, same 1s read) ────────────────
     property real memActiveAnonGiB: 0    // Active(anon) — applications
     property real memPageCacheGiB: 0     // Cached + Buffers
@@ -224,6 +224,11 @@ Item {
         ffProc.run()
         shellProc.run()
         boardProc.run()
+        // DISKS ride the profile pass: the SYS INFO tab's STORAGE rows read
+        // `disks` (the same lsblk survey the storage plugin shows), so a pass
+        // the tab can see brings its own survey. BoundedProcess holds a run
+        // that collides with one in flight and starts it when it frees up.
+        diskProc.run()
         // GEO: once per session, piggybacking the dashboard's profile pass —
         // geoProc had no caller since the bento dashboard (its WeatherCard was
         // the old trigger) went away, so geoCity/geoCountry stayed "" forever.
@@ -723,10 +728,12 @@ Item {
         }
     }
 
-    // Disk capacity changes slowly — 30s, and only while a disk consumer
-    // exists: the SYS INFO tab's cluster grant (coreVisible) or the deepcool
-    // LCD (an always-on feed consumer of the disk fields). Idle leases
-    // (overlay / metrics-lease IPC) stop forking into a panel nobody sees.
+    // Disk capacity changes slowly — 30 s, and only while a disk consumer
+    // exists: the TELEMETRY tab's cluster grant (coreVisible) or the deepcool
+    // LCD (an always-on feed consumer of the disk fields). SYS INFO does not
+    // hold that grant: each profile pass it asks for (refresh(), while it is
+    // shown) runs its own survey. Idle leases (overlay / metrics-lease IPC)
+    // stop forking into a panel nobody sees.
     Timer {
         interval: 30000
         running: root.coreVisible || root.lcdPresent

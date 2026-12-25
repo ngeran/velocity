@@ -95,14 +95,14 @@ Item {
         var v = kb || 0
         return v >= 1024 ? (v / 1024).toFixed(1) + " MB/s" : Math.round(v) + " KB/s"
     }
-    // profileDisks rows carry display labels but no filesystem; the metrics
-    // `disks` array (proc/lsblk parse) has fstype — join on the mountpoint.
-    function fsTypeFor(mount) {
-        var d = root.m ? root.m.disks : []
-        for (var i = 0; i < d.length; i++)
-            if (d[i].mount === mount) return (d[i].fstype || "").toUpperCase()
-        return ""
-    }
+    // STORAGE rows: the lsblk survey (metrics.disks) — the same rows the
+    // storage plugin's panel shows, used + available from statfs, so the
+    // numbers match the bar. (The fastfetch rows, profileDisks, carry a raw
+    // partition size and no free space.) A row without a size is not a
+    // volume; the card draws at most five and counts the rest.
+    readonly property var storageRows: (root.m && root.m.disks ? root.m.disks : [])
+        .filter(d => d.totalGB > 0)
+    readonly property var storageShown: root.storageRows.slice(0, 5)
 
     // ── Nix generation (mockup: "Gen #142 (Active)" chip in SESSION) ────────
     // One readlink at tab construction — it only moves on a rebuild, so a
@@ -688,7 +688,7 @@ Item {
                             HudHeader {
                                 title: "STORAGE"
                                 dotColor: root.cSecondary
-                                chipLabel: ((root.m && root.m.profileDisks ? root.m.profileDisks.length : 0)) + " VOLUMES"
+                                chipLabel: root.storageRows.length + " VOLUMES"
                                 chipColor: root.cPrimary
                             }
 
@@ -700,10 +700,10 @@ Item {
                                 id: stBody
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                readonly property int n: (root.m && root.m.profileDisks) ? root.m.profileDisks.length : 0
+                                readonly property int n: root.storageShown.length
                                 readonly property real rowH2: n > 0 ? Math.max(26, (height - (n - 1) * 6) / n) : 0
                                 Repeater {
-                                    model: root.m ? root.m.profileDisks : []
+                                    model: root.storageShown
                                     Item {
                                         width: stBody.width
                                         height: stBody.rowH2
@@ -715,7 +715,7 @@ Item {
                                                 width: parent.width
                                                 spacing: 6
                                                 Text {
-                                                    text: modelData.dev
+                                                    text: "/dev/" + modelData.device
                                                     color: root.cText; font.family: root.fontM; font.pixelSize: 10; font.bold: true
                                                 }
                                                 Text {
@@ -723,7 +723,7 @@ Item {
                                                     color: root.cDim; font.family: root.fontM; font.pixelSize: 8
                                                 }
                                                 Text {
-                                                    text: modelData.usedLabel + " / " + modelData.totalLabel
+                                                    text: modelData.usedGB.toFixed(1) + " GiB / " + modelData.totalGB.toFixed(1) + " GiB"
                                                     color: root.cDim; font.family: root.fontM; font.pixelSize: 9
                                                     elide: Text.ElideRight
                                                     Layout.fillWidth: true; Layout.minimumWidth: 0
@@ -734,14 +734,13 @@ Item {
                                                 width: parent.width
                                                 height: 7
                                                 segments: 44; segmentGap: 2
-                                                glowAlpha: 0.25
                                                 value: Math.min(modelData.pct, 100)
                                                 litColor: root.diskColor(modelData.pct)
                                             }
                                             RowLayout {
                                                 width: parent.width
                                                 Text {
-                                                    text: "FS: " + (root.fsTypeFor(modelData.mount) || "—")
+                                                    text: "FS: " + (modelData.fstype ? modelData.fstype.toUpperCase() : "—")
                                                     color: root.cDim; font.family: root.fontM; font.pixelSize: 8
                                                 }
                                                 Item { Layout.fillWidth: true }

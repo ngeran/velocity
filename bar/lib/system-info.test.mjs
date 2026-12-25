@@ -76,6 +76,32 @@ let threw = false
 try { M.parseFastfetch("not json{", NOW) } catch (e) { threw = true }
 ok(threw, "ff throws on garbage (caller's catch decides)")
 
+// fastfetch 2.71 reports a disk as `bytes: { free, total }` — no `used` — plus
+// `filesystem`. Live 2026-12-24 that read as 0.00 GiB and NaN% on every SYS INFO
+// row. used = total − free (free is statfs f_bfree, so it equals df's "Used");
+// a row carrying neither number is dropped, never shown as a zero.
+const FF271 = JSON.stringify([
+    { type: "Disk", result: [
+        { mountpoint: "/", mountFrom: "/dev/nvme1n1p3", volumeType: ["Regular"], filesystem: "ext4",
+          bytes: { free: 1724104462336, total: 1962561503232 } },
+        { mountpoint: "/nix/store", mountFrom: "/dev/nvme1n1p3", volumeType: ["Subvolume", "Read-only"],
+          bytes: { free: 1724104462336, total: 1962561503232 } },
+        { mountpoint: "/mnt/data", mountFrom: "/dev/nvme2n1", volumeType: ["Regular"], filesystem: "ext4",
+          bytes: { total: 491107581952 } },
+        { mountpoint: "/mnt/empty", mountFrom: "/dev/nvme3n1", volumeType: ["Regular"], bytes: {} },
+        // fastfetch writes null for a value it could not read; isFinite(null)
+        // is true, so only a type check drops this row (it would read 0.00 GiB).
+        { mountpoint: "/mnt/null", mountFrom: "/dev/nvme4n1", volumeType: ["Regular"],
+          bytes: { used: null, free: null, total: 491107581952 } }
+    ] }
+])
+const ff271 = M.parseFastfetch(FF271, NOW)
+ok(ff271.disks.length === 1, "ff 2.71: subvolume dup and number-less rows dropped (a null `used` is number-less)")
+ok(ff271.disks[0].usedLabel === "222.08 GiB" && ff271.disks[0].totalLabel === "1.78 TiB", "ff 2.71: used = total − free")
+ok(ff271.disks[0].pct === 12, "ff 2.71: pct from the derived used")
+ok(ff271.disks[0].fstype === "ext4", "ff 2.71: filesystem carried")
+ok(ff.disks[0].fstype === "", "ff: filesystem absent stays empty")
+
 // minimal profile: absent blocks stay undefined (service keeps old values)
 const ffMin = M.parseFastfetch(JSON.stringify([{ type: "OS", result: { name: "NixOS" } }]), NOW)
 ok(ffMin.osName === "NixOS" && ffMin.cpuModel === undefined && ffMin.disks === undefined, "ff absent blocks undefined")
