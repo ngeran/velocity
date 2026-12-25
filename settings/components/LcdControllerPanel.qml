@@ -105,6 +105,7 @@ Rectangle {
                 delegate: HudChip {
                     property var opt: modelData
                     text: opt.t
+                    clickable: true
                     accent: opt.k === slotRoot.current ? Config.HudConfig.amber
                                                        : Config.HudConfig.textFaint
                     filled: opt.k === slotRoot.current
@@ -176,6 +177,7 @@ Rectangle {
                 }
                 HudChip {
                     text: root.lcd.lcdEnabled ? "ENABLED" : "DISABLED"
+                    clickable: true
                     accent: root.lcd.lcdEnabled ? Config.HudConfig.amber : Config.HudConfig.textFaint
                     filled: root.lcd.lcdEnabled
                     onPicked: root.lcd.setEnabled(!root.lcd.lcdEnabled)

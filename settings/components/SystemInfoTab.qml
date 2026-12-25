@@ -189,34 +189,30 @@ Item {
     // HUD KIT — card chrome shared by every tile (mockup hud-card language)
     // =========================================================================
 
-    // Bordered status chip (mockup badges: REAL-TIME, NOMINAL, Gen #…).
-    component HudChip: Rectangle {
+    // Status chip (mockup badges: REAL-TIME, NOMINAL, GEN #...). The shared
+    // HudChip draws it (S7a merged the duplicate look); the page keeps its own
+    // property names over `text` / `accent`. These are badges, not buttons:
+    // nothing here is clickable.
+    component HudChip: Components.HudChip {
+        id: chip
         property string label: ""
         property color chipColor: root.cSecondary
         property bool pulse: false
-        implicitWidth: chipRow.implicitWidth + 12; implicitHeight: 16; radius: 3
-        color: Qt.rgba(chipColor.r, chipColor.g, chipColor.b, 0.12)
-        border.color: Qt.rgba(chipColor.r, chipColor.g, chipColor.b, 0.35); border.width: 1
-        Row {
-            id: chipRow
-            anchors.centerIn: parent
-            spacing: 5
-            Rectangle {
-                visible: parent.parent.pulse
-                width: 5; height: 5; radius: 2
-                color: parent.parent.chipColor
-                anchors.verticalCenter: parent.verticalCenter
-                SequentialAnimation on opacity {
-                    running: root.shown && root.visible; loops: Animation.Infinite
-                    NumberAnimation { from: 1; to: 0.3; duration: 900; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 0.3; to: 1; duration: 900; easing.type: Easing.InOutSine }
-                }
-            }
-            Text {
-                text: parent.parent.label
-                color: parent.parent.chipColor
-                font.family: root.fontM; font.pixelSize: 8; font.bold: true; font.letterSpacing: 1
-                anchors.verticalCenter: parent.verticalCenter
+
+        text: chip.label
+        accent: chip.chipColor
+        clickable: false
+
+        // LIVE dot: pulses only while it is shown and the page is on screen.
+        Rectangle {
+            visible: chip.pulse
+            width: 5; height: 5; radius: 2.5
+            color: chip.chipColor
+            anchors.verticalCenter: parent.verticalCenter
+            SequentialAnimation on opacity {
+                running: chip.pulse && root.shown && root.visible; loops: Animation.Infinite
+                NumberAnimation { from: 1; to: 0.3; duration: 900; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 0.3; to: 1; duration: 900; easing.type: Easing.InOutSine }
             }
         }
     }

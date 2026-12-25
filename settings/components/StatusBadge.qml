@@ -6,6 +6,14 @@
 //
 //   kind: "ok" (success) · "warn" (warning) · "err" (error)
 //         "accent" (active) · "idle" (textDim)
+//
+// Kept as built in the Ryoku settings pass (draft §3.9, S7a); the only change
+// is the `accent` kind, which now reads the theme's one selection accent
+// (`Config.ThemeConfig.colors.accent`) instead of the ControlConfig alias.
+//
+// PUBLIC API:
+//   property string label   the status word (typed in caps)
+//   property string kind    "ok" | "warn" | "err" | "accent" | "idle"
 // =============================================================================
 
 import QtQuick
@@ -18,10 +26,10 @@ Row {
     property string kind: "accent"
 
     readonly property color kindColor: kind === "ok"     ? Config.ThemeConfig.colors.success
-                             : kind === "warn"   ? Config.ThemeConfig.colors.warning
-                             : kind === "err"    ? Config.ThemeConfig.colors.error
-                             : kind === "idle"   ? Config.ThemeConfig.colors.textDim
-                                                 : Config.ControlConfig.accent
+                              : kind === "warn"   ? Config.ThemeConfig.colors.warning
+                              : kind === "err"    ? Config.ThemeConfig.colors.error
+                              : kind === "idle"   ? Config.ThemeConfig.colors.textDim
+                                                  : Config.ThemeConfig.colors.accent
 
     spacing: 6
 

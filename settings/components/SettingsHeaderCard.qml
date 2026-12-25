@@ -1,15 +1,25 @@
 // =============================================================================
-// SettingsHeaderCard.qml — section headline card (Shibumi refresh)
+// SettingsHeaderCard.qml — the page head (where a page has no hero)
 // =============================================================================
-// Eyebrow ("CONTROLS · NETWORK") + Inter headline + live subtitle, with an
+// One 18 px bold title, a subtitle the caller binds to real state, and an
 // optional right-aligned badge slot. Pure presentation — the caller owns all
-// strings/state; nothing here touches services.
+// strings and state; nothing here touches services.
+//
+// No eyebrow (draft §3.3; DESIGN.md: never stack a second small label above a
+// heading). The masthead's breadcrumb already says which page this is, so
+// `eyebrow` is accepted — 7 call sites pass it — and not drawn.
 //
 //   SettingsHeaderCard {
-//       eyebrow: "CONTROLS · NETWORK"; title: "Network"
-//       subtitle: Services.HostBridge.network.ssid
-//       StatusBadge { label: "CONNECTED"; kind: "ok" }
+//       title: "About & Health"
+//       subtitle: root.lastRun === null ? "no data yet" : root.lastRun.ts
+//       StatusBadge { label: "HEALTHY"; kind: "ok" }
 //   }
+//
+// PUBLIC API (unchanged):
+//   property string eyebrow     accepted, not drawn
+//   property string title       the page title, in sentence case
+//   property string subtitle    one line of real state; "" draws no line
+//   default property badge      the right-aligned slot (StatusBadge, BarButton)
 // =============================================================================
 
 import QtQuick
@@ -24,47 +34,38 @@ ColumnLayout {
     property string subtitle: ""
     default property alias badge: badgeSlot.data
 
-    spacing: 2
-
-    Text {
-        visible: root.eyebrow !== ""
-        text: root.eyebrow
-        font.family: Config.ControlConfig.fontSans
-        font.pixelSize: 10
-        font.bold: true
-        font.letterSpacing: 1.2
-        font.capitalization: Font.AllUppercase
-        color: Config.ThemeConfig.colors.textDim
-    }
+    spacing: Config.Tokens.spacingXs
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: Config.ControlConfig.space3
+        spacing: Config.Tokens.spacingMd
 
         Text {
             text: root.title
-            font.family: Config.ControlConfig.fontSans
-            font.pixelSize: 20
+            font.family: Config.SettingsConfig.fontFamily
+            font.pixelSize: Config.SettingsConfig.fontSizeTitle
             font.bold: true
             color: Config.ThemeConfig.colors.text
             elide: Text.ElideRight
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
         }
 
         // Right-aligned badge slot (StatusBadge and friends)
         RowLayout {
             id: badgeSlot
-            spacing: Config.ControlConfig.space2
+            spacing: Config.Tokens.spacingSm
         }
     }
 
     Text {
         visible: root.subtitle !== ""
         text: root.subtitle
-        font.family: Config.ControlConfig.fontSans
-        font.pixelSize: 11
+        font.family: Config.SettingsConfig.fontFamily
+        font.pixelSize: Config.SettingsConfig.fontSizeBody
         color: Config.ThemeConfig.colors.textDim
         elide: Text.ElideRight
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
     }
 }

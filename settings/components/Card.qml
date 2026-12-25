@@ -1,20 +1,33 @@
 // =============================================================================
-// Card.qml — THE settings content card (C4 primitive, I7)
+// Card.qml — THE settings content group (C4 primitive, I7)
 // =============================================================================
-// One card, three looks — the variant picks the pair; visuals per variant are
-// identical to the components it replaces:
+// One look for every card, the hairline group of draft §3.3 / §3.9 (restyled
+// S7a): square, no fill, one 1 px `outlineVariant` edge. Under the OLED clamp
+// every surface token is black, so a group reads as an outlined box on the
+// page. Content drops into an inner ColumnLayout through the default
+// `content` alias; only implicitHeight is exposed so a layout may still
+// stretch the card.
 //
-//   variant      radius              tint  pad  top line            brackets
-//   "core"       12                  0.55  12   gradient @ 0.25     no
-//   "settings"   ControlConfig 10    0.55  16   none                no
-//   "hud"        0 (sharp)           0.40  16   gradient @ 0.30     yes
+// What the three old looks took with them:
+//   • the surface tint — nothing is filled. A group that has to separate from
+//     a busier page sets `color: Config.ThemeConfig.colors.surface` itself.
+//   • the top gradient line and the four corner brackets (ornaments).
+//   • the 10 / 12 px radii — the square rule (Q6).
 //
-// `accent` defaults per variant (core → primary, hud → secondary, settings →
-// ControlConfig.accent, informational only). Content drops into an inner
-// ColumnLayout via the default `content` alias; only implicitHeight is
-// exposed so a layout may still stretch the card.
 // (DashboardCard stays separate on purpose: its slot is a clipped free-form
 // Item for bento-grid `anchors.fill` content, not a ColumnLayout.)
+//
+// PUBLIC API:
+//   default property alias content   the group's children (the inner column)
+//   property string variant          "core" | "settings" | "hud" — accepted,
+//                                    not rendered: 26 call sites still pass
+//                                    it. S21 retires it with its callers.
+//   property color accent            accepted, not rendered — every call site
+//                                    passes it; nothing here is drawn in it.
+//   property bool bordered           the one edge (default true); false where
+//                                    the group's label line alone separates it
+//   property int contentSpacing      gap between the column's children
+//   readonly property int pad        the inner margin
 // =============================================================================
 
 import QtQuick
@@ -26,21 +39,19 @@ Rectangle {
 
     default property alias content: slot.data
 
-    property string variant: "settings"   // "core" | "settings" | "hud"
-    property color accent: root.variant === "core" ? Config.ThemeConfig.colors.primary
-                         : root.variant === "hud" ? Config.ThemeConfig.colors.secondary
-                         : Config.ControlConfig.accent
-    property color bracketColor: root.accent
-    property bool showBrackets: root.variant === "hud"
-    property int contentSpacing: Config.ControlConfig.space3
+    // Kept for the call sites; nothing in the group depends on either.
+    property string variant: "settings"   // "core" | "settings" | "hud" — a no-op
+    property color accent: Config.ThemeConfig.colors.accent
 
-    readonly property int pad: root.variant === "core" ? 12 : 16
+    property bool bordered: true
+    property int contentSpacing: Config.Tokens.spacingMd
 
-    radius: root.variant === "core" ? 12
-          : root.variant === "settings" ? Config.ControlConfig.radiusCard : 0
-    color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, root.variant === "hud" ? 0.4 : 0.55)
+    readonly property int pad: Config.Tokens.spacingMd
+
+    radius: 0
+    color: "transparent"
     border.color: Config.ThemeConfig.colors.outlineVariant
-    border.width: 1
+    border.width: root.bordered ? 1 : 0
     implicitHeight: slot.implicitHeight + 2 * root.pad
 
     ColumnLayout {
@@ -49,33 +60,5 @@ Rectangle {
         anchors.top: parent.top; anchors.bottom: parent.bottom
         anchors.margins: root.pad
         spacing: root.contentSpacing
-    }
-
-    // Faint top accent gradient line (core + hud).
-    Rectangle {
-        visible: root.variant !== "settings"
-        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-        height: 1
-        opacity: root.variant === "hud" ? 0.3 : 0.25
-        gradient: Gradient {
-            orientation: Qt.Horizontal
-            GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 0.5; color: root.accent }
-            GradientStop { position: 1.0; color: "transparent" }
-        }
-    }
-
-    // Four corner brackets (hud) — index 0=TL 1=TR 2=BL 3=BR (x/y, no anchors).
-    Repeater {
-        model: root.showBrackets ? 4 : 0
-        Item {
-            width: 12; height: 12; opacity: 0.7
-            x: (index === 0 || index === 2) ? -1 : (root.width - 11)
-            y: (index === 0 || index === 1) ? -1 : (root.height - 11)
-            property bool isRight: (index === 1 || index === 3)
-            property bool isBottom: (index === 2 || index === 3)
-            Rectangle { width: 12; height: 2; color: root.bracketColor; y: parent.isBottom ? 10 : 0 }
-            Rectangle { width: 2; height: 12; color: root.bracketColor; x: parent.isRight ? 10 : 0 }
-        }
     }
 }
