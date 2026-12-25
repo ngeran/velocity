@@ -2,11 +2,12 @@
 // ControlConfig.qml — Terminal Command Dashboard design tokens
 // =============================================================================
 //
-// "OBSIDIAN_CORE_OS" terminal aesthetic. The accent + log colors now follow the
-// active theme (bound to the sibling ThemeConfig singleton — same pattern
-// SharedState uses), so the control panel recolors with the rest of the shell.
-// Only the scanline strength stays fixed. Structural chrome (background/text/
-// border) already reads from ThemeConfig.
+// "OBSIDIAN_CORE_OS" terminal aesthetic. The accent follows the active theme
+// (bound to the sibling ThemeConfig singleton — same pattern SharedState
+// uses), so the control panel recolors with the rest of the shell. Structural
+// chrome (background/text/border) reads ThemeConfig directly; spacing reads
+// Tokens. S21 deleted the members nothing read (the log colours and the
+// scanlines among them).
 //
 // Sections drive the side-nav + content view selection.
 // =============================================================================
@@ -16,15 +17,9 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    // --- Window ---
-    readonly property int windowWidth: 680
-    readonly property int windowHeight: 680
-
     // --- Terminal accent — the theme's one selection accent (`colors.accent`),
     //     so "selected / active" ink is the same everywhere in the shell.
     readonly property color accent:     ThemeConfig.colors.accent
-    readonly property color accentDim:  ThemeConfig.tint(ThemeConfig.colors.accent, 0.6)
-    readonly property color accentSoft: ThemeConfig.tint(ThemeConfig.colors.accent, 0.15)
 
     // --- Typography ---
     readonly property string fontMono: "JetBrains Mono"
@@ -32,31 +27,17 @@ QtObject {
     readonly property string fontNerd: "JetBrainsMono Nerd Font"
     // Proportional stack for titles/labels (matches SettingsConfig.fontFamily).
     readonly property string fontSans: SettingsConfig.fontFamily
-    readonly property int fontHeadline: 14
-    readonly property int fontBody: 12
     readonly property int fontLabel: 11
     readonly property int fontSmall: 10
-    readonly property int fontTiny: 9
 
-    // --- Layout ---
-    readonly property int appbarHeight: 48
-    readonly property int sidenavWidth: 160
-    readonly property int commandBarHeight: 52
-    readonly property int statusCardHeight: 76
-    readonly property int statusCardWidth: 190
-    readonly property int padding: 16
-    readonly property int radius: 0
-
-    // --- Radii + spacing (Shibumi refresh) — legacy `radius` above stays 0
-    //     because non-Controls sections still read it. ---
-    readonly property int radiusCard: 10
-    readonly property int radiusPill: 8
+    // --- Radii + spacing ---
     readonly property int radiusSmall: 6
-    readonly property int space1: 4
-    readonly property int space2: 8
-    readonly property int space3: 12
-    readonly property int space4: 16
-    readonly property int space5: 24
+    // The Tokens ladder under the names the control views read: 4 · 8 · 12 · 16,
+    // the same numbers, one source.
+    readonly property int space1: Tokens.spacingXs
+    readonly property int space2: Tokens.spacingSm
+    readonly property int space3: Tokens.spacingMd
+    readonly property int space4: Tokens.spacingLg
 
     // --- Sections (side-nav model) ---
     // Nerd Font glyphs verified to render elsewhere in this config.
@@ -67,14 +48,4 @@ QtObject {
         { key: "display",   label: "DISPLAY",   icon: "󰃜" },
         { key: "plugins",   label: "PLUGINS",    icon: "󰏗" }
     ]
-
-    // --- Console log colors by kind (theme-aware) ---
-    readonly property color logInput:   ThemeConfig.colors.secondary
-    readonly property color logSuccess: ThemeConfig.colors.success
-    readonly property color logWarning: ThemeConfig.colors.warning
-    readonly property color logError:   ThemeConfig.colors.error
-
-    // --- Scanline overlay ---
-    readonly property real scanlineOpacity: 0.05
-    readonly property int scanlineSpacing: 3
 }
