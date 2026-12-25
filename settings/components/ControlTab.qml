@@ -67,7 +67,6 @@ Item {
         // --- COMPACT: the in-page section row (the rail cannot show sub-rows)
         // Labeled widths do NOT get it: there the index carries the sections.
         RowLayout {
-            id: sectionRow
             visible: Config.UIScale.compact
             Layout.fillWidth: true
             spacing: Config.Tokens.spacingXs

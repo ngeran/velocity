@@ -179,7 +179,7 @@ Rectangle {
                 Behavior on opacity {
                     NumberAnimation {
                         duration: Config.MotionConfig.animDurationNormal
-                        easing.type: Easing.OutCubic
+                        easing.type: Config.MotionConfig.ease
                     }
                 }
 
