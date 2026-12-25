@@ -834,7 +834,7 @@ Item {
 
                             interval: 530
                             repeat: true
-                            running: root.onScreen && root.activeFocus && Config.SharedState.dashboardVisible
+                            running: root.onScreen && Config.SharedState.dashboardVisible
                             onTriggered: cursorBlink.on = !cursorBlink.on
                         }
                     }

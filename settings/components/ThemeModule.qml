@@ -31,6 +31,15 @@ Item {
 
     // A destroyed card never emits previewExited - end any armed hover preview.
     Component.onDestruction: Services.ThemeService.endPreview()
+
+    // A window hide is not a hover exit: a preview armed on the card must not
+    // outlive the window, whatever the pointer did (S15 review).
+    Connections {
+        target: Config.SharedState
+        function onDashboardVisibleChanged() {
+            if (!Config.SharedState.dashboardVisible) Services.ThemeService.endPreview()
+        }
+    }
     // The themes folder is read when the page first opens.
     Component.onCompleted: Services.ThemeService.scanOmarchyThemes()
 
@@ -236,8 +245,9 @@ Item {
         // As tall as a toggle (20 px) between two 8 px insets, so the labels,
         // the switches and the swatch bars all fit: with a 12 px inset the
         // row inside was 8 px tall and the structural bars had no height.
-        // The fill is the documented exception (DESIGN.md "The Theme Is the
-        // Palette"): pure black under every theme.
+        // The fill is the theme's background token, like every other surface
+        // (S15: no literal colours). DESIGN.md's "header strip, pure black
+        // under every theme" is what the OLED clamp makes of that token.
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: Config.Tokens.spacingSm * 2 + 20
