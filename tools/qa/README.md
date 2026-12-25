@@ -5,7 +5,7 @@ Ryoku 1.0.3's `launcher/qa` contract (string-step DSL, evidence dirs,
 no-partial-pass, BLOCKED verdicts) onto our two-process IPC setup.
 
     tools/qa/run                  # full suite
-    tools/qa/run --only popup-controlcenter-cycle
+    tools/qa/run --only popup-dashboard-cycle
     tools/qa/run --list           # ids + names, run nothing
     QA_OUT=/tmp/x tools/qa/run    # evidence root (default /tmp/velocity-qa)
 
@@ -57,7 +57,7 @@ asynchronously — a run can legitimately watch the raw count decay. The bar
 unit's MainPID filter is the zombie-immune open/close signal.
 (currently: unit-less dev `-p` mode degrades `.alive` to the raw count).
 
-## Suite inventory (17)
+## Suite inventory (26)
 
 | Scenario | What it proves |
 |----------|----------------|
@@ -66,7 +66,7 @@ unit's MainPID filter is the zombie-immune open/close signal.
 | `plugins-layout-noop-roundtrip` | save path + Layout.prune + rescan leave the layout byte-identical (place at live position) |
 | `plugins-settings-roundtrip` | settings schema serves; noop `setSetting` replies ok; a bad enum value is rejected by the schema; values byte-identical — the transport the Plugins pane form uses |
 | `keyboard-layout-status` | nikos.keyboard status serves ≥1 layout |
-| `popup-controlcenter-cycle` | Control Center maps exactly one alive surface and closes clean; screenshot evidence; journal silence |
+| `popup-dashboard-cycle` | Settings dashboard (the hosted card) maps exactly one alive surface and closes clean; screenshot evidence; journal silence |
 | `overlay-keybinds-cycle` | same contract for the keybinds overlay (toggleOverlay family) |
 | `launcher-toggle-cycle` | the native launcher (SUPER-space overlay) maps exactly one alive surface and closes clean |
 | `barconfig-style-roundtrip` | bar-side style/edge picks travel `SettingsWindow.setBar*` → settings save funnel → `config reload` nudge; live swap shot; bad names rejected; `bar-config.json` byte-identical after the roundtrip (single-writer proof) |
@@ -76,8 +76,17 @@ unit's MainPID filter is the zombie-immune open/close signal.
 | `wallpaper-noop-set` | re-setting the current wallpaper is a render exercise with zero state drift |
 | `wallpaper-engine-live` | with the engine installed: daemon reports running, a live-library video routes to mpvpaper (instance count ≥ 1), the service state follows, and the previous wallpaper is restored. **SKIPs until the engine binary lands (post-rebuild)** — restart `quickshell-bar` once first so the engine probe re-runs |
 | `settings-search-index` | search index serves well-formed query hits (title/tab/section) |
-| `settings-search-keyboard` | OPT-IN keyboard path: `/` and Ctrl+K open the search in place, `04.3` + Return lands on CONTROL, Esc closes the search before the card. Keys go to the FOCUSED window and the card takes keyboard focus only on a click, so it reports BLOCKED unless `QA_KEYS=1` is exported — show the card, click a blank part of the index, then run. A focus proof (one Ctrl+Tab must change `SettingsWindow.activeTab`) stops it before any text is typed when the card is not focused |
-| `keybinds-via-keybind` | the REAL SUPER+K keybind end-to-end through the compositor — **SKIPs until wtype lands in the flake** |
+| `settings-search-keyboard` | OPT-IN keyboard path: `/` and Ctrl+K open the search in place, `04.3` + Return lands on CONTROL, Esc closes the search before the card. Keys go to the FOCUSED window and the card takes keyboard focus only on a click, so it reports BLOCKED (SKIP if `wtype` is absent) unless `QA_KEYS=1` is exported — show the card, click a blank part of the index, then run. A focus proof (one Ctrl+Tab must change `SettingsWindow.activeTab`) stops it before any text is typed when the card is not focused |
+| `keybinds-via-keybind` | the REAL SUPER+K keybind end-to-end through the compositor — needs wtype; BLOCKED on this host, where virtual keys never trigger Hyprland binds |
+| `logs-toggle-cycle` | enabling `velocity.logs` maps exactly one alive surface and closes clean, then disables again (the plugin is disabled at rest) |
+| `clipboard-toggle-cycle` | `velocity.clipboard` (J8) toggle path with a clean journal; no layer assert until wl-clipboard lands |
+| `record-status` | `velocity.record` (J9) status verb answers valid JSON (enable, status, disable, like logs) |
+| `power-menu-cycle` | the settings power menu (SUPER+P path) toggles through IPC with a clean journal; a settings-process toplevel, so no layer assert |
+| `dnd-state-roundtrip` | notifications DND switches on and back off through IPC; the resting state is dnd=false |
+| `wallpaper-cycling-noop` | toggling wallpaper cycling twice leaves the flag byte-identical |
+| `settings-pages-deeplink` | settings deep-links land on the requested page and the window hides clean (openCore remap, CONTROL sub-pages) |
+| `lock-static-contract` | the lock screen contract holds: wrapper binary, QML entry, PAM service (static checks) |
+| `launcher-via-keybind` | the REAL SUPER+SPACE keybind opens the launcher and closes it — needs wtype; BLOCKED on this host, where virtual keys never trigger Hyprland binds |
 
 ## Adding scenarios
 

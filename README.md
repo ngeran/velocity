@@ -126,7 +126,8 @@ datasheet style: square, hairlines, no glow.
 | Datasheet row | `settings/components/InfoStatRow.qml`; `SettingRow` in `SettingsModule.qml` | key · leader · value, then a trailing slot or a RESET chip. |
 
 Two rules hold across `settings/`. **Square Rule:** radius 0 for anything that
-holds content; only indicators and the toggle stay round. **No-Glow:** no
+holds content; only indicators and the toggle stay round, and the card's own
+ground keeps its 12 px rounding. **No-Glow:** no
 shadow, glow, blur, lift, scale or halo on hover, and no `QtQuick.Effects`.
 
 Search and keys. The search field ranks the index on every keystroke (one scan
