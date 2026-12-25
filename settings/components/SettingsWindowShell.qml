@@ -145,15 +145,23 @@ Item {
         for (var i = 0; i < reg.length; i++) {
             var tab = reg[i]
             S.register({ key: tab.searchKey, title: tab.title, tab: tab.key,
-                section: "", keywords: tab.keywords, item: null })
+                section: "", keywords: tab.keywords, item: null,
+                numeral: tab.numeral })
         }
         // Section-level entries (was: registered inside the tab bodies): the
-        // CONTROL sub-pages, numbered from the registry.
-        var secs = NavRegistry.entryOf(reg, "control").subs
-        for (var j = 0; j < secs.length; j++)
-            S.register({ key: "control:" + secs[j].key,
-                title: secs[j].label, tab: "control",
-                section: secs[j].key, keywords: "control section", item: null })
+        // numbered sub-pages of CONTROL and SETTINGS, from the registry. A
+        // pane that registers its own section entry takes the seed's place
+        // and its numeral (SearchIndex.register); APPEARANCE and DESKTOP
+        // have no pane-level entry, so their seeds are the only way in.
+        var folders = ["control", "settings"]
+        for (var f = 0; f < folders.length; f++) {
+            var secs = NavRegistry.entryOf(reg, folders[f]).subs
+            for (var j = 0; j < secs.length; j++)
+                S.register({ key: folders[f] + ":" + secs[j].key,
+                    title: secs[j].label, tab: folders[f],
+                    section: secs[j].key, keywords: folders[f] + " section",
+                    numeral: secs[j].numeral, item: null })
+        }
         // Former CORE section: the kernel event timeline is a Logs view (it
         // is a view inside LOGS, not a numbered sub-page — openCoreTab/
         // "events" sets it).
@@ -182,6 +190,9 @@ Item {
         if (hits.length === 0) return "no hits"
         searchPalette.openPalette()
         paletteInput.text = q
+        // An IPC call is not a keystroke: run the scan now, not 150 ms later.
+        searchDebounce.stop()
+        searchPalette.refresh()
         searchPalette.activateIndex(0)
         return "activated: " + hits[0].title
     }
@@ -618,7 +629,8 @@ Item {
     // =========================================================================
     // SEARCH PALETTE — opened from the sidebar magnifier chip. Input + ranked
     // results over the content; Esc / click-away closes, arrows + Enter run it
-    // keyboard-first. Results come from SearchIndex (rows self-registered).
+    // keyboard-first. Results come from SearchIndex (rows self-registered),
+    // scanned 150 ms after the last keystroke — one scan per burst (S19a).
     // =========================================================================
 
     // click-away layer (under the palette, over everything else)
@@ -646,16 +658,34 @@ Item {
         function closePalette() {
             open = false
             paletteInput.focus = false
+            searchDebounce.stop()
         }
         function refresh() {
             results = Services.SearchIndex.search(paletteInput.text)
             activeIndex = 0
+        }
+        // A key that reads the results runs a pending scan first.
+        function flushScan() {
+            if (searchDebounce.running) {
+                searchDebounce.stop()
+                refresh()
+            }
         }
         function activateIndex(i) {
             if (i < 0 || i >= results.length) return
             var e = results[i]
             closePalette()
             Services.SearchIndex.activate(e)
+        }
+
+        // One scan per keystroke burst (S19a): a text change restarts this
+        // one-shot, so the index is read 150 ms after the last key. Enter
+        // and the arrows flush a pending scan; closing the palette drops it.
+        Timer {
+            id: searchDebounce
+            interval: 150
+            repeat: false
+            onTriggered: searchPalette.refresh()
         }
 
         z: 40
@@ -705,13 +735,22 @@ Item {
                     font.pixelSize: 14
                     selectByMouse: true
                     clip: true
-                    onTextChanged: searchPalette.refresh()
+                    onTextChanged: searchDebounce.restart()
                     Keys.onEscapePressed: searchPalette.closePalette()
-                    Keys.onDownPressed: searchPalette.activeIndex =
-                        Math.min(searchPalette.activeIndex + 1, searchPalette.results.length - 1)
-                    Keys.onUpPressed: searchPalette.activeIndex =
-                        Math.max(searchPalette.activeIndex - 1, 0)
-                    Keys.onReturnPressed: searchPalette.activateIndex(searchPalette.activeIndex)
+                    Keys.onDownPressed: {
+                        searchPalette.flushScan()
+                        searchPalette.activeIndex =
+                            Math.min(searchPalette.activeIndex + 1, searchPalette.results.length - 1)
+                    }
+                    Keys.onUpPressed: {
+                        searchPalette.flushScan()
+                        searchPalette.activeIndex =
+                            Math.max(searchPalette.activeIndex - 1, 0)
+                    }
+                    Keys.onReturnPressed: {
+                        searchPalette.flushScan()
+                        searchPalette.activateIndex(searchPalette.activeIndex)
+                    }
 
                     Text {
                         anchors.left: parent.left
