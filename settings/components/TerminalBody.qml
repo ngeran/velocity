@@ -40,7 +40,7 @@ Rectangle {
     property var dash: null   // the SettingsWindowShell root — cross-tab jump links (H3)
     property string netPage: "wifi"   // network section's inner page: wifi | engineer
 
-    color: Config.ThemeConfig.colors.background
+    color: Config.SettingsConfig.ground   // the settings ground, Q21
     radius: 0
     clip: true
 

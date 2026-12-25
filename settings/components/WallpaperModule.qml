@@ -359,7 +359,7 @@ Item {
         anchors.left: parent.left;     anchors.leftMargin: root._margin
         anchors.right: parent.right;   anchors.rightMargin: root._margin
         height: root._footerH
-        color: Config.ThemeConfig.colors.background
+        color: Config.SettingsConfig.ground   // the settings ground, Q21
         border.color: Config.ThemeConfig.colors.outlineVariant; border.width: 1
 
         RowLayout {

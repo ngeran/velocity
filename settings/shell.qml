@@ -355,7 +355,7 @@ ShellRoot {
         Rectangle {
             id: backdrop
             anchors.fill: parent
-            color: Config.ThemeConfig.colors.background
+            color: Config.SettingsConfig.ground
             opacity: root.shown ? 0.6 : 0.0
             visible: opacity > 0.01
             Behavior on opacity {

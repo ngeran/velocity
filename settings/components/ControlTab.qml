@@ -56,7 +56,7 @@ Item {
     Rectangle {
         id: baseBg
         anchors.fill: parent
-        color: Config.ThemeConfig.colors.background
+        color: Config.SettingsConfig.ground   // the settings ground, Q21
     }
 
     ColumnLayout {

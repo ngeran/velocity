@@ -348,11 +348,12 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        // HUD chrome: the theme's background through HudConfig (pure black
-        // under the OLED SAFE clamp). Header + sidebar paint transparent so
+        // The ground: pure black under every theme (owner's rule, Q21 —
+        // SettingsConfig.ground), not the theme's background. Header + sidebar
+        // paint transparent so
         // the rounding reads at all four corners; clip stays off (Rectangle
         // clip is rectangular and would square the corners right back off).
-        color: Config.HudConfig.panel
+        color: Config.SettingsConfig.ground
         radius: 12
         // Without an edge the top rounding reads as "cut off under the bar".
         border.color: Config.HudConfig.borderHi
@@ -659,7 +660,7 @@ Item {
         width: 440
         height: open ? 47 + Math.min(results.length, 8) * 34 : 0
         visible: open
-        color: Config.ThemeConfig.colors.background
+        color: Config.SettingsConfig.ground
         border.color: paletteInput.activeFocus ? Config.ThemeConfig.colors.accent
                                                : Config.ThemeConfig.colors.border
         border.width: 1

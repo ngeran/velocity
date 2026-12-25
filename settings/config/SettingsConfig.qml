@@ -33,6 +33,12 @@ QtObject {
     // This eliminates the dual palette problem — ThemeConfig is the SSOT,
     // SettingsConfig provides backwards-compatible aliases for existing components.
 
+    // The ground: pure black under EVERY theme (owner's rule, 2026-12-25, Q21).
+    // The window card, the dim behind it and the page roots read this — they
+    // never take the theme's background. Group surfaces and controls stay on
+    // the theme tokens below.
+    readonly property color ground:           "#000000"
+
     // Background colors (mapped to ThemeConfig tokens)
     readonly property color background:           LocalConfig.ThemeConfig.colors.background
     readonly property color surface:              LocalConfig.ThemeConfig.colors.surface
