@@ -76,6 +76,7 @@ unit's MainPID filter is the zombie-immune open/close signal.
 | `wallpaper-noop-set` | re-setting the current wallpaper is a render exercise with zero state drift |
 | `wallpaper-engine-live` | with the engine installed: daemon reports running, a live-library video routes to mpvpaper (instance count ≥ 1), the service state follows, and the previous wallpaper is restored. **SKIPs until the engine binary lands (post-rebuild)** — restart `quickshell-bar` once first so the engine probe re-runs |
 | `settings-search-index` | search index serves well-formed query hits (title/tab/section) |
+| `settings-search-keyboard` | OPT-IN keyboard path: `/` and Ctrl+K open the search in place, `04.3` + Return lands on CONTROL, Esc closes the search before the card. Keys go to the FOCUSED window and the card takes keyboard focus only on a click, so it reports BLOCKED unless `QA_KEYS=1` is exported — show the card, click a blank part of the index, then run. A focus proof (one Ctrl+Tab must change `SettingsWindow.activeTab`) stops it before any text is typed when the card is not focused |
 | `keybinds-via-keybind` | the REAL SUPER+K keybind end-to-end through the compositor — **SKIPs until wtype lands in the flake** |
 
 ## Adding scenarios

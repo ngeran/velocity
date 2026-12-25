@@ -112,6 +112,36 @@ Generated from the D3 attrset (`tools/keybinds-default.json` → `nix/hm-module.
 |---|---|
 | `SUPER+L` | Lock screen |
 
+## Settings app
+
+The settings app is loaded into the bar process on first open and unloads two
+minutes after the card hides (`bar/shell.qml`). Its surfaces follow the
+datasheet style: square, hairlines, no glow.
+
+| Surface | Component | Anatomy |
+|---|---|---|
+| Index | `settings/components/SidebarNav.qml` | head (wordmark · REV) → search field → numbered rows, each numeral · name · leader · tail. Under 1440 logical px it is a 64 px rail of numerals and the search floats. |
+| Masthead | `settings/components/Header.qml` | 34 px: page numeral, name and `/ sub-page` straight from the nav registry; a facts row (`P 04/07 · theme · HH:MM`) that hides before it crowds the title; `TickRule.qml` hairline; the power strip. |
+| Stat tile | `settings/components/StatTile.qml` | caption, one figure over its history (synced `Sparkline`), a proof line. SYS INFO shows four. |
+| Datasheet row | `settings/components/InfoStatRow.qml`; `SettingRow` in `SettingsModule.qml` | key · leader · value, then a trailing slot or a RESET chip. |
+
+Two rules hold across `settings/`. **Square Rule:** radius 0 for anything that
+holds content; only indicators and the toggle stay round. **No-Glow:** no
+shadow, glow, blur, lift, scale or halo on hover, and no `QtQuick.Effects`.
+
+Search and keys. The search field ranks the index on every keystroke (one scan
+per 150 ms burst): literal hits first (title, then section and keywords), then
+synonyms, then fuzzy guesses. A numeral is a deep link: `04.3` opens
+CONTROL › AUDIO, `06.3` SETTINGS › BAR. Hits replace the index rows. `/` and
+Ctrl+K open the search, Ctrl+Tab / Ctrl+Shift+Tab cycle pages, Esc closes the
+search first and the card second.
+
+Scripts get the same index over IPC (`tools/ipc-surface.txt`, target
+`search`): `query <text>` lists hits, `activateFirst <text>` runs the top one.
+Rows register themselves when their page is first created, so
+`search activateFirst "blur size"` opens SETTINGS › DESKTOP at that row once
+that page has been visited.
+
 ## Burn-in doctrine
 
 The target panel is a QD-OLED; static bright content burns. Non-negotiables, enforced

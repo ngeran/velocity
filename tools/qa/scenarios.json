@@ -504,6 +504,53 @@
       "teardown": [
         "N=$(hyprctl -j layers | jq --argjson p $(systemctl --user show -p MainPID --value quickshell-bar) '[.. | objects | select(.pid == $p)] | length'); for i in 1 2 3; do [ \"$N\" -le \"$(cat $QA_EV/01-layers-before.alive)\" ] && break; qs -c bar ipc call plugins call velocity.launcher toggle \"\" >/dev/null 2>&1; sleep 1; N=$(hyprctl -j layers | jq --argjson p $(systemctl --user show -p MainPID --value quickshell-bar) '[.. | objects | select(.pid == $p)] | length'); done; true"
       ]
+    },
+    {
+      "id": "settings-search-keyboard",
+      "name": "Typed keys drive the settings search end to end",
+      "covers": "OPT-IN keyboard path of the settings card (proven offscreen at S19b): '/' and Ctrl+K open the search in place, the numeral query '04.3' + Return lands on CONTROL, Esc closes the search before the card. Keys go to the FOCUSED window and the card is an on-demand layer (keyboard focus only after a click, which the harness cannot do), so step 2 refuses unless QA_KEYS=1 is exported, and a focus proof (one Ctrl+Tab must change SettingsWindow.activeTab, Ctrl+Shift+Tab returns) stops the run before any text is typed when the card is not focused. To run: show the card, click a blank part of the index below the last row, then QA_KEYS=1 tools/qa/run --only settings-search-keyboard. Leaves the card hidden.",
+      "requires": [
+        "wtype"
+      ],
+      "blocked": "OPT-IN ONLY: keys land in the FOCUSED window and the settings card takes keyboard focus only on a click, which the harness cannot do. Show the card, click a blank part of the index, then run with QA_KEYS=1 exported; without the opt-in the first step fails before any key is sent",
+      "steps": [
+        "layers before",
+        "sh test \"${QA_KEYS:-0}\" = 1 || { echo 'refusing: export QA_KEYS=1 after showing and clicking the card (keys land in the FOCUSED window)' >&2; exit 1; }",
+        "ipc bar SettingsWindow activeTab",
+        "key -M ctrl -k Tab -m ctrl",
+        "sleep 1.2",
+        "ipc bar SettingsWindow activeTab",
+        "sh test \"$(cat $QA_EV/03-SettingsWindow-activeTab.out)\" != \"$(cat $QA_EV/06-SettingsWindow-activeTab.out)\" || { echo 'the card does not hold keyboard focus: click a blank part of the index, then re-run' >&2; exit 1; }",
+        "key -M ctrl -M shift -k Tab -m shift -m ctrl",
+        "sleep 1.2",
+        "ipc bar SettingsWindow activeTab",
+        "key /",
+        "sleep 0.4",
+        "key 04.3",
+        "sleep 0.6",
+        "shot search-keyboard-04-3",
+        "key -k Return",
+        "sleep 1.2",
+        "ipc bar SettingsWindow activeTab",
+        "shot search-keyboard-audio",
+        "key -M ctrl -k k -m ctrl",
+        "sleep 0.4",
+        "key -k Escape",
+        "sleep 0.8",
+        "layers palette-closed",
+        "key -k Escape",
+        "sleep 1",
+        "layers closed"
+      ],
+      "asserts": [
+        "test \"$(cat $QA_EV/10-SettingsWindow-activeTab.out)\" = \"$(cat $QA_EV/03-SettingsWindow-activeTab.out)\"",
+        "grep -qw control $QA_EV/18-SettingsWindow-activeTab.out",
+        "test \"$(cat $QA_EV/24-layers-palette-closed.alive)\" = \"$(cat $QA_EV/01-layers-before.alive)\"",
+        "test $(( $(cat $QA_EV/01-layers-before.alive) - $(cat $QA_EV/27-layers-closed.alive) )) -eq 1"
+      ],
+      "teardown": [
+        "qs -c bar ipc call SettingsWindow hide >/dev/null 2>&1; true"
+      ]
     }
   ]
 }

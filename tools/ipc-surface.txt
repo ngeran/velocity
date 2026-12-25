@@ -90,7 +90,7 @@ notifications.readAll             manual    # mark all read
 notifications.list                manual    # dump the visible model (truth probes)
 # ---- settings surfaces (hosted in the bar process since P2.1) ------------------------------------------------------
 search.query                      manual    # scripting/truth probe (dashboard search index)
-search.open                       manual    # opens the palette pre-filled (deep-link)
+search.open                       manual    # opens the palette pre-filled (deep-link); answers only a shown card
 search.list                       manual    # index dump for probes
 search.activateFirst              manual    # probe/scripting: run the top hit for a query
 SettingsWindow.toggle             bound    # gear (both buttons), SUPER+A/N — the
