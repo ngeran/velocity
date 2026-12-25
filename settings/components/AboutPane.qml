@@ -14,9 +14,10 @@
 //
 // All probes are one-shot Processes kicked on first show + the REFRESH button;
 // each renders an honest "—" until its answer lands.
-// S18b (settings redesign): a probe run needs the pane shown AND the window
-// up (Config.SharedState.dashboardVisible) — it catches up once when the
-// window opens on this pane; type on the tokens.
+// S18b (settings redesign): a probe run needs the pane ON SCREEN (its section
+// flag and every ancestor above it) AND the window up
+// (Config.SharedState.dashboardVisible); one refresh on every arrival. Type
+// on the tokens.
 // =============================================================================
 
 import Quickshell
@@ -44,17 +45,21 @@ Item {
     property var tools: null              // {ok, verdict, missing:[{tool,tier,note}]}
     property var fonts: null              // [{family,found,count}]
 
-    // S18b — probes run only while SHOWN: this pane's `visible` can flip
-    // while the window is hidden (an IPC section switch), which used to
-    // spawn processes nobody was looking at. The dashboard gate closes that;
-    // the Connections below lets the pane catch up when the window opens on it.
-    onVisibleChanged: if (visible && Config.SharedState.dashboardVisible) root.refreshAll()
-    Connections {
-        target: Config.SharedState
-        function onDashboardVisibleChanged() {
-            if (Config.SharedState.dashboardVisible && root.visible) root.refreshAll()
-        }
+    // S18b — probes run only while SHOWN: this pane's `visible` (its section
+    // flag) can flip while the window is hidden (an IPC section switch), which
+    // used to spawn processes nobody was looking at. `shown` is that flag AND
+    // every ancestor above it AND the window up: a tab switch hides the slot
+    // Loader and leaves the pane's own flag alone, so "on screen" is a walk
+    // (each `visible` read is a binding dependency — the DisplayControlView
+    // convention). One binding, one refresh per rise: a section switch, a
+    // tab switch back and a window opening on the pane all catch up.
+    function renderedOnScreen() {
+        for (var p = root; p !== null; p = p.parent)
+            if (!p.visible) return false
+        return true
     }
+    readonly property bool shown: renderedOnScreen() && Config.SharedState.dashboardVisible
+    onShownChanged: if (shown) root.refreshAll()
 
     function refreshAll() {
         root._loaded = false

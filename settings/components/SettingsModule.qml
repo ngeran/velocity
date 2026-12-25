@@ -69,9 +69,22 @@ Item {
     // survives a tab switch and an IPC section switch while the window is
     // hidden, and the poll kept running unseen. The service's timer is
     // triggeredOnStart, so every rise here reads Hyprland once.
+    // A tab switch hides the slot Loader and leaves this page's own `visible`
+    // alone (true for the page's whole life), so "on screen" is a walk: every
+    // ancestor's `visible`, each read a binding dependency (the
+    // DisplayControlView convention).
+    function renderedOnScreen() {
+        for (var p = root; p !== null; p = p.parent)
+            if (!p.visible) return false
+        return true
+    }
+
     readonly property bool desktopOnScreen:
-        active === "desktop" && visible && Config.SharedState.dashboardVisible
+        active === "desktop" && renderedOnScreen() && Config.SharedState.dashboardVisible
     onDesktopOnScreenChanged: Services.HyprSettingsService.watching = desktopOnScreen
+    // Destruction emits no change signal and the service outlives this page,
+    // so hand the watch back here instead of relying on the unload order.
+    Component.onDestruction: Services.HyprSettingsService.watching = false
 
     // SettingsWindowShell root — handed to the panes that jump tabs (the BAR
     // pane's PLUGINS › → CONTROL › plugins; TerminalBody.dash convention).

@@ -7,6 +7,7 @@
 // checkouts without the HM render fall back to the embedded copy in
 // ../lib/keybinds-default.mjs (synced from shared/; check-ipc keeps it in
 // lockstep with the json). Nothing here writes — the nix module is the
+// writer; reload-after-omni-apply is why watchChanges is on.
 // S18b (settings redesign): type on the tokens; key pills are square (Q6).
 // =============================================================================
 
