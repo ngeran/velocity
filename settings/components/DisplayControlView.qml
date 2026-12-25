@@ -1,5 +1,10 @@
 // =============================================================================
 // DisplayControlView.qml — DISPLAY section: Display Manager (mockup-faithful)
+//
+// S12 (settings redesign): the Keep/Revert countdown ticks only while this
+// page is on screen and the window is shown (one refresh on return); the
+// passive badges ride HudChip; square corners, type tokens, MotionConfig
+// durations and \uXXXX glyphs. Behaviour unchanged.
 // =============================================================================
 //   header        breadcrumb · Display Manager · count + sync badges · actions
 //   canvas        arrangement tiles (click to TARGET a monitor) · identify
@@ -33,8 +38,20 @@ ColumnLayout {
 
     // Keep/Revert countdown (service owns the deadline)
     property int revertSecsLeft: 0
+    // S12: the 250 ms tick runs only while this page is on screen and the
+    // window is shown. A tab switch hides the slot Loader and leaves this
+    // page's own flag alone, so the walk reads every ancestor's `visible`
+    // (each read is a binding dependency). One refresh on every return.
+    function renderedOnScreen() {
+        for (var p = view; p !== null; p = p.parent)
+            if (!p.visible) return false
+        return true
+    }
+    readonly property bool revertShown: renderedOnScreen() && Config.SharedState.dashboardVisible
+    onRevertShownChanged: if (revertShown && Services.MonitorService.pendingRevert)
+        revertSecsLeft = Math.max(0, Math.ceil((Services.MonitorService.pendingRevert.deadline - Date.now()) / 1000))
     Timer {
-        interval: 250; running: Services.MonitorService.revertPending; repeat: true
+        interval: 250; running: Services.MonitorService.revertPending && view.revertShown; repeat: true
         onTriggered: if (Services.MonitorService.pendingRevert)
             view.revertSecsLeft = Math.max(0, Math.ceil((Services.MonitorService.pendingRevert.deadline - Date.now()) / 1000))
     }
@@ -81,8 +98,8 @@ ColumnLayout {
     readonly property var guardItems: [
         { label: "10-BIT COLOR DEPTH", probeOk: view.mon ? Services.MonitorService.liveBitdepth() === 10 : false },
         { label: "VRR ENABLED", probeOk: Services.MonitorService.vrrMode !== 0 },
-        { label: "HDR SDR-WHITE ≤ 250 NITS", probeOk: !view.hdrOn || view.mon.sdrMaxLuminance <= 250 },
-        { label: "SDR BRIGHTNESS ≤ 1.2", probeOk: !view.hdrOn || (view.mon.sdrBrightness || 1) <= 1.2 }
+        { label: "HDR SDR-WHITE \u2264 250 NITS", probeOk: !view.hdrOn || view.mon.sdrMaxLuminance <= 250 },
+        { label: "SDR BRIGHTNESS \u2264 1.2", probeOk: !view.hdrOn || (view.mon.sdrBrightness || 1) <= 1.2 }
     ]
     readonly property int guardOk: {
         var n = 0
@@ -103,41 +120,24 @@ ColumnLayout {
     }
 
     // ── reusable bits ────────────────────────────────────────────────────────
-    component Chip: Rectangle {
-        property string text: ""
-        property color chipColor: Config.ThemeConfig.colors.textDim
-        height: 18
-        width: chipLbl.implicitWidth + 14
-        radius: Config.ControlConfig.radiusSmall
-        color: Config.ThemeConfig.tint(chipColor, 0.10)
-        border.color: chipColor
-        border.width: 1
-        Text {
-            id: chipLbl; anchors.centerIn: parent
-            text: parent.text
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
-            color: chipColor
-        }
-    }
-
     component SpecTile: Rectangle {
         id: tile
         property string label: ""
-        property string value: "—"
+        property string value: "\u2014"
         property color valueColor: Config.ThemeConfig.colors.text
         Layout.fillWidth: true
-        Layout.preferredHeight: 36
-        radius: Config.ControlConfig.radiusSmall
+        Layout.preferredHeight: 42   // label at the 11 px word floor + the value
+        radius: 0
         color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.6)
         border.color: Config.ThemeConfig.colors.outlineVariant
         border.width: 1
         ColumnLayout {
             anchors.fill: parent; anchors.margins: 5; spacing: 0
-            Text { text: tile.label; font.family: Config.ControlConfig.fontSans
-                font.pixelSize: 8; font.bold: true; font.letterSpacing: 0.8
+            Text { text: tile.label; font.family: Config.SettingsConfig.fontFamily;
+                font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8
                 color: Config.ThemeConfig.colors.textDim }
-            Text { text: tile.value; font.family: Config.ControlConfig.fontMono
-                font.pixelSize: 11; font.bold: true; color: tile.valueColor
+            Text { text: tile.value; font.family: Config.ControlConfig.fontNerd;
+                font.pixelSize: Config.ControlConfig.fontLabel; font.bold: true; color: tile.valueColor
                 elide: Text.ElideMiddle; Layout.maximumWidth: tile.width - 12 }
         }
     }
@@ -146,11 +146,11 @@ ColumnLayout {
         property string label: ""
         property bool probeOk: false
         spacing: 6
-        Text { text: parent.probeOk ? "✓" : "✗"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 11; font.bold: true
+        Text { text: parent.probeOk ? "\u2713" : "\u2717"
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel; font.bold: true
             color: parent.probeOk ? Config.ThemeConfig.colors.success : Config.ThemeConfig.colors.error }
         Text { text: parent.label
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             color: parent.probeOk ? Config.ThemeConfig.colors.text : Config.ThemeConfig.colors.warning }
     }
 
@@ -174,11 +174,11 @@ ColumnLayout {
             // Twin-EDID: identical units share a desc — their rules are keyed
             // by port (unique but cable-fragile) and the user should know.
             if (Services.MonitorService.identityCollided)
-                out.push({ text: "IDENTICAL DISPLAYS · KEYED BY PORT",
+                out.push({ text: "IDENTICAL DISPLAYS \u00B7 KEYED BY PORT",
                            color: Config.ThemeConfig.colors.warning })
             out.push(Services.MonitorService.persistState === "dirty"
                      ? { text: "UNSTAGED CHANGES", color: Config.ThemeConfig.colors.warning }
-                     : { text: "STAGED · CABLE-PROOF", color: Config.ThemeConfig.colors.success })
+                     : { text: "STAGED \u00B7 CABLE-PROOF", color: Config.ThemeConfig.colors.success })
             return out
         }
 
@@ -199,7 +199,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: Services.MonitorService.revertPending
         height: visible ? bannerRow.implicitHeight + 14 : 0
-        radius: Config.ControlConfig.radiusPill
+        radius: 0
         color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.warning, 0.10)
         border.color: Config.ThemeConfig.colors.warning; border.width: 1
 
@@ -209,7 +209,7 @@ ColumnLayout {
             anchors.leftMargin: 12; anchors.rightMargin: 12
             spacing: 8
 
-            Text { text: "󰦜"; font.family: Config.ControlConfig.fontNerd; font.pixelSize: 13
+            Text { text: "\u{F099C}"; font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeBody
                 color: Config.ThemeConfig.colors.warning }
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 1
@@ -217,12 +217,12 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: Services.MonitorService.pendingRevert
                           ? Services.MonitorService.pendingRevert.label : ""
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                     color: Config.ThemeConfig.colors.warning
                 }
                 Text {
                     text: "reverting in " + view.revertSecsLeft + "s unless kept"
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     color: Config.ThemeConfig.colors.textDim
                 }
             }
@@ -257,7 +257,7 @@ ColumnLayout {
                 RowLayout { spacing: 6
                     Rectangle { width: 7; height: 7; radius: 3.5; color: Config.ThemeConfig.colors.info }
                     Text { Layout.fillWidth: false; text: "VISUAL LAYOUT & WORKSPACE MAPPING"
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                         font.bold: true; font.letterSpacing: 1.0; color: Config.ThemeConfig.colors.text }
                 }
                 Item { Layout.fillWidth: true }
@@ -265,7 +265,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignRight
                     text: "click a display to target it"
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     color: Config.ThemeConfig.colors.textDim
                 }
             }
@@ -280,7 +280,7 @@ ColumnLayout {
                 clip: true
                 Rectangle {
                     anchors.fill: parent
-                    radius: Config.ControlConfig.radiusSmall
+                    radius: 0
                     color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.8)
                     border.color: Config.ThemeConfig.colors.outlineVariant
                     border.width: 1
@@ -299,12 +299,12 @@ ColumnLayout {
                         y: (canvasArea.height - spanH * view.canvasK) / 2 + modelData.y * view.canvasK
                         width: Math.max(60, logicalW * view.canvasK)
                         height: Math.max(40, logicalH * view.canvasK)
-                        radius: 4
+                        radius: 0
                         color: selected ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.info, 0.14)
                                         : Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.4)
                         border.color: selected ? Config.ThemeConfig.colors.info : Config.ThemeConfig.colors.outlineVariant
                         border.width: selected ? 2 : 1
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on color { ColorAnimation { duration: Config.MotionConfig.flap } }
 
                         // spanW/spanH re-computed here from the same source as canvasK
                         readonly property real spanW: {
@@ -329,21 +329,21 @@ ColumnLayout {
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: (tile.modelData.make + " " + tile.modelData.model).trim() || tile.modelData.name
-                                font.family: Config.ControlConfig.fontMono; font.pixelSize: 9; font.bold: tile.selected
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: tile.selected
                                 color: tile.selected ? Config.ThemeConfig.colors.info : Config.ThemeConfig.colors.text
                                 elide: Text.ElideRight
                             }
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: tile.modelData.w + "×" + tile.modelData.h + " @ " + Math.round(tile.modelData.refreshHz) + " Hz"
-                                font.family: Config.ControlConfig.fontMono; font.pixelSize: 8
+                                text: tile.modelData.w + "\u00D7" + tile.modelData.h + " @ " + Math.round(tile.modelData.refreshHz) + " Hz"
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                                 color: Config.ThemeConfig.colors.textDim
                             }
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
                                 visible: tile.modelData.activeWs > 0
                                 text: "WS " + tile.modelData.activeWs
-                                font.family: Config.ControlConfig.fontMono; font.pixelSize: 8
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                                 color: Config.ThemeConfig.colors.textDim
                             }
                         }
@@ -352,14 +352,15 @@ ColumnLayout {
                         Text {
                             anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 4
                             text: tile.modelData.name
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 8; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: tile.selected ? Config.ThemeConfig.colors.info : Config.ThemeConfig.colors.textDim
                         }
-                        Chip {
+                        HudChip {
                             anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 4
                             visible: tile.modelData.focused
                             text: "PRIMARY"
-                            chipColor: Config.ThemeConfig.colors.info
+                            accent: Config.ThemeConfig.colors.info
+                            filled: true
                         }
 
                         MouseArea {
@@ -374,7 +375,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     visible: Services.MonitorService.monitors.length === 0
                     text: "// no monitors detected"
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     color: Config.ThemeConfig.colors.textDim
                 }
             }
@@ -404,16 +405,16 @@ ColumnLayout {
                     RowLayout { spacing: 8
                         Text {
                             text: view.mon ? ((view.mon.make + " " + view.mon.model).trim() || view.mon.name) : "NO MONITOR"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 12; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeLabel; font.bold: true
                             color: Config.ThemeConfig.colors.text
                             elide: Text.ElideRight
                         }
-                        Chip { text: "CURRENT TARGET"; chipColor: Config.ControlConfig.accent }
+                        HudChip { text: "CURRENT TARGET"; accent: Config.ControlConfig.accent; filled: true }
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: view.mon ? "Connector: " + view.mon.name + " · " + (view.mon.desc || "unknown EDID") : "—"
-                        font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                        text: view.mon ? "Connector: " + view.mon.name + " \u00B7 " + (view.mon.desc || "unknown EDID") : "\u2014"
+                        font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                         color: Config.ThemeConfig.colors.textDim
                         elide: Text.ElideRight
                     }
@@ -428,28 +429,28 @@ ColumnLayout {
                 columns: 4
                 columnSpacing: 6; rowSpacing: 6
                 SpecTile { label: "RESOLUTION"
-                    value: view.mon ? view.mon.w + "×" + view.mon.h : "—"
+                    value: view.mon ? view.mon.w + "\u00D7" + view.mon.h : "\u2014"
                     valueColor: Config.ThemeConfig.colors.info }
                 SpecTile { label: "REFRESH"
-                    value: view.mon ? Math.round(view.mon.refreshHz) + " Hz" : "—"
+                    value: view.mon ? Math.round(view.mon.refreshHz) + " Hz" : "\u2014"
                     valueColor: Config.ThemeConfig.colors.success }
                 SpecTile { label: "COLOR DEPTH"
-                    value: view.mon ? (Services.MonitorService.liveBitdepth() === 10 ? "10-bit" : "8-bit") : "—"
+                    value: view.mon ? (Services.MonitorService.liveBitdepth() === 10 ? "10-bit" : "8-bit") : "\u2014"
                     valueColor: Services.MonitorService.liveBitdepth() === 10 ? Config.ThemeConfig.colors.success : Config.ThemeConfig.colors.warning }
                 SpecTile { label: "COLOR SPACE"
-                    value: view.mon ? (view.mon.colorPreset !== "" ? view.mon.colorPreset.toUpperCase() : "SDR") : "—"
+                    value: view.mon ? (view.mon.colorPreset !== "" ? view.mon.colorPreset.toUpperCase() : "SDR") : "\u2014"
                     valueColor: Config.ThemeConfig.colors.info }
                 SpecTile { label: "ORIENTATION"
-                    value: view.mon ? (["LANDSCAPE", "PORTRAIT 90°", "FLIPPED 180°", "PORTRAIT 270°"][view.mon.transform] || "LANDSCAPE") : "—" }
+                    value: view.mon ? (["LANDSCAPE", "PORTRAIT 90\u00B0", "FLIPPED 180\u00B0", "PORTRAIT 270\u00B0"][view.mon.transform] || "LANDSCAPE") : "\u2014" }
                 SpecTile { label: "POWER"
-                    value: view.mon ? (view.mon.dpms ? "ON" : "STANDBY") : "—"
+                    value: view.mon ? (view.mon.dpms ? "ON" : "STANDBY") : "\u2014"
                     valueColor: view.mon && view.mon.dpms ? Config.ThemeConfig.colors.success : Config.ThemeConfig.colors.error }
                 SpecTile { label: "PANEL SIZE"
                     value: view.mon && view.mon.physW > 0
-                           ? Math.round(view.mon.physW / 25.4) + '"' + " × " + Math.round(view.mon.physH / 25.4) + '"' : "—" }
+                           ? Math.round(view.mon.physW / 25.4) + '"' + " \u00D7 " + Math.round(view.mon.physH / 25.4) + '"' : "\u2014" }
                 SpecTile { label: view.hdrOn ? "SDR WHITE (HDR)" : "SCALE FACTOR"
                     value: view.mon ? (view.hdrOn ? Math.round(view.mon.sdrMaxLuminance) + " nits"
-                                                  : view.mon.scale.toFixed(2) + "×") : "—"
+                                                  : view.mon.scale.toFixed(2) + "\u00D7") : "\u2014"
                     valueColor: view.mon && view.hdrOn && view.mon.sdrMaxLuminance > 250
                                 ? Config.ThemeConfig.colors.warning : Config.ThemeConfig.colors.text }
             }
@@ -489,9 +490,9 @@ ColumnLayout {
                     visible: view.mon !== null
                     label: "RESOLUTION"
                     showLabel: false
-                    value: view.mon ? view.mon.w + " × " + view.mon.h : "—"
+                    value: view.mon ? view.mon.w + " \u00D7 " + view.mon.h : "\u2014"
                     options: view.resolutions.map(function(r) {
-                        return { label: r.w + " × " + r.h, value: r.w + "x" + r.h } })
+                        return { label: r.w + " \u00D7 " + r.h, value: r.w + "x" + r.h } })
                     onChanged: function(newValue) {
                         var parts = newValue.split("x")
                         var best = view.mon.modes.filter(function(m) {
@@ -508,7 +509,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     showLabel: false
                     label: "REFRESH RATE"
-                    value: view.mon ? parseFloat(view.mon.refreshHz.toFixed(2)) + " Hz" : "—"
+                    value: view.mon ? parseFloat(view.mon.refreshHz.toFixed(2)) + " Hz" : "\u2014"
                     options: view.refreshOptions.map(function(hz) {
                         return { label: parseFloat(hz) + " Hz", value: hz } })
                     onChanged: function(newValue) {
@@ -522,12 +523,12 @@ ColumnLayout {
                     Layout.fillWidth: true
                     showLabel: false
                     label: "ORIENTATION"
-                    value: view.mon ? (["LANDSCAPE", "PORTRAIT 90°", "FLIPPED 180°", "PORTRAIT 270°"][view.mon.transform] || "LANDSCAPE") : "—"
+                    value: view.mon ? (["LANDSCAPE", "PORTRAIT 90\u00B0", "FLIPPED 180\u00B0", "PORTRAIT 270\u00B0"][view.mon.transform] || "LANDSCAPE") : "\u2014"
                     options: [
                         { label: "LANDSCAPE", value: 0 },
-                        { label: "PORTRAIT 90°", value: 1 },
-                        { label: "FLIPPED 180°", value: 2 },
-                        { label: "PORTRAIT 270°", value: 3 }
+                        { label: "PORTRAIT 90\u00B0", value: 1 },
+                        { label: "FLIPPED 180\u00B0", value: 2 },
+                        { label: "PORTRAIT 270\u00B0", value: 3 }
                     ]
                     onChanged: function(newValue) { Services.MonitorService.applyRule({ transform: newValue }) }
                 }
@@ -537,7 +538,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 6
                     Text { text: "POWER"
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 9
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                         font.bold: true; color: Config.ThemeConfig.colors.textDim }
                     ControlSeg { text: "ON"; active: view.mon && view.mon.dpms
                         onChosen: Services.MonitorService.setDpms(true) }
@@ -549,7 +550,7 @@ ColumnLayout {
                 Text {
                     Layout.fillWidth: true
                     text: view.mon ? (view.mon.desc || view.mon.name) : ""
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 8
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     color: Config.ThemeConfig.colors.textDim
                     elide: Text.ElideMiddle
                 }
@@ -580,33 +581,33 @@ ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 8
                     Rectangle {
-                        width: 34; height: 28; radius: Config.ControlConfig.radiusSmall
+                        width: 34; height: 28; radius: 0
                         color: scaleDownMA.containsMouse ? Config.ThemeConfig.tint(Config.ControlConfig.accent, 0.16)
                                : Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.4)
                         border.color: Config.ThemeConfig.colors.outlineVariant; border.width: 1
-                        Behavior on color { ColorAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
                         MouseArea { id: scaleDownMA; anchors.fill: parent; hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor; onClicked: view.stepScale(-0.25) }
-                        Text { anchors.centerIn: parent; text: "−"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 13; font.bold: true
+                        Text { anchors.centerIn: parent; text: "\u2212"
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeBody; font.bold: true
                             color: Config.ThemeConfig.colors.text }
                     }
                     Text {
                         Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                        text: view.mon ? (view.mon.scale * 100).toFixed(0) + "%" : "—"
-                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: 18; font.bold: true
+                        text: view.mon ? (view.mon.scale * 100).toFixed(0) + "%" : "\u2014"
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeTitle; font.bold: true
                         color: Config.ThemeConfig.colors.secondary
                     }
                     Rectangle {
-                        width: 34; height: 28; radius: Config.ControlConfig.radiusSmall
+                        width: 34; height: 28; radius: 0
                         color: scaleUpMA.containsMouse ? Config.ThemeConfig.tint(Config.ControlConfig.accent, 0.16)
                                : Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.4)
                         border.color: Config.ThemeConfig.colors.outlineVariant; border.width: 1
-                        Behavior on color { ColorAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
                         MouseArea { id: scaleUpMA; anchors.fill: parent; hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor; onClicked: view.stepScale(0.25) }
                         Text { anchors.centerIn: parent; text: "+"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 13; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeBody; font.bold: true
                             color: Config.ThemeConfig.colors.text }
                     }
                 }
@@ -620,7 +621,7 @@ ColumnLayout {
                         model: [1.0, 1.25, 1.5, 2.0]
                         delegate: ControlSeg {
                             Layout.fillWidth: true
-                            text: parseFloat(modelData) + "×"
+                            text: parseFloat(modelData) + "\u00D7"
                             active: view.mon && Math.abs(view.mon.scale - modelData) < 0.01
                             onChosen: Services.MonitorService.applyWithRevert(
                                 "SCALE " + modelData, { scale: modelData })
@@ -631,9 +632,9 @@ ColumnLayout {
                 Text {
                     Layout.fillWidth: true
                     text: view.mon && view.scaleIsSharp
-                          ? "integer-perfect — text renders pixel-sharp"
-                          : "fractional — expect slight softness on QD-OLED"
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 9
+                          ? "integer-perfect \u2014 text renders pixel-sharp"
+                          : "fractional \u2014 expect slight softness on QD-OLED"
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     color: Config.ThemeConfig.colors.textDim
                 }
 
@@ -641,7 +642,7 @@ ColumnLayout {
                 Rectangle {
                     Layout.fillWidth: true
                     height: 22
-                    radius: Config.ControlConfig.radiusSmall
+                    radius: 0
                     color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.6)
                     border.color: Config.ThemeConfig.colors.outlineVariant
                     border.width: 1
@@ -649,14 +650,14 @@ ColumnLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 8; anchors.rightMargin: 8
                         Text { text: "LOGICAL"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 8
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.bold: true; font.letterSpacing: 0.8
                             color: Config.ThemeConfig.colors.textDim }
                         Item { Layout.fillWidth: true }
                         Text {
-                            text: view.mon ? Math.round(view.mon.w / view.mon.scale) + " × "
-                                             + Math.round(view.mon.h / view.mon.scale) : "—"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                            text: view.mon ? Math.round(view.mon.w / view.mon.scale) + " \u00D7 "
+                                             + Math.round(view.mon.h / view.mon.scale) : "\u2014"
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: Config.ThemeConfig.colors.secondary
                         }
                     }
@@ -735,11 +736,11 @@ ColumnLayout {
                     RowLayout {
                         Layout.fillWidth: true
                         Text { text: "SDR BRIGHTNESS"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 9
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.bold: true; color: Config.ThemeConfig.colors.textDim }
                         Item { Layout.fillWidth: true }
-                        Text { text: (view.mon ? view.mon.sdrBrightness.toFixed(2) : "—")
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                        Text { text: (view.mon ? view.mon.sdrBrightness.toFixed(2) : "\u2014")
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: Config.ThemeConfig.colors.warning }
                     }
                     Slider {
@@ -753,11 +754,11 @@ ColumnLayout {
                     RowLayout {
                         Layout.fillWidth: true
                         Text { text: "SDR WHITE PEAK (NITS)"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 9
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.bold: true; color: Config.ThemeConfig.colors.textDim }
                         Item { Layout.fillWidth: true }
-                        Text { text: view.mon ? Math.round(view.mon.sdrMaxLuminance) + " nits" : "—"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                        Text { text: view.mon ? Math.round(view.mon.sdrMaxLuminance) + " nits" : "\u2014"
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: view.mon && view.mon.sdrMaxLuminance > 250
                                    ? Config.ThemeConfig.colors.error : Config.ThemeConfig.colors.success }
                     }
@@ -770,8 +771,8 @@ ColumnLayout {
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: "QD-OLED: keep SDR white ≤ 250 nits — lower white = slower wear"
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 8
+                        text: "QD-OLED: keep SDR white \u2264 250 nits \u2014 lower white = slower wear"
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                         color: Config.ThemeConfig.colors.textDim
                     }
                 }
@@ -780,8 +781,8 @@ ColumnLayout {
                 Text {
                     Layout.fillWidth: true
                     visible: !view.hdrOn
-                    text: "AUTO renders HDR for fullscreen media · ALWAYS turns the whole desktop HDR. QD-OLED: prefer AUTO with SDR white ≤ 250 nits."
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 9
+                    text: "AUTO renders HDR for fullscreen media \u00B7 ALWAYS turns the whole desktop HDR. QD-OLED: prefer AUTO with SDR white \u2264 250 nits."
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     color: Config.ThemeConfig.colors.textDim
                     wrapMode: Text.WordWrap
                 }
@@ -803,7 +804,7 @@ ColumnLayout {
 
                 SectionHeader {
                     Layout.fillWidth: true
-                    title: "VRR · PANEL CHECKLIST"
+                    title: "VRR \u00B7 PANEL CHECKLIST"
                     value: view.guardOk + "/" + view.guardItems.length + " PASS"
                     valueColor: view.guardOk === view.guardItems.length
                            ? Config.ThemeConfig.colors.success : Config.ThemeConfig.colors.warning
@@ -861,7 +862,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 36
-        radius: Config.ControlConfig.radiusSmall
+        radius: 0
         color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.55)
         border.color: Config.ThemeConfig.colors.outlineVariant
         border.width: 1
@@ -871,18 +872,19 @@ ColumnLayout {
             anchors.leftMargin: 12; anchors.rightMargin: 8
             spacing: 10
 
-            Chip {
-                text: Services.MonitorService.persistState === "dirty" ? "PERSISTENCE · UNSTAGED" : "PERSISTENCE · IN SYNC"
-                chipColor: Services.MonitorService.persistState === "dirty"
+            HudChip {
+                text: Services.MonitorService.persistState === "dirty" ? "PERSISTENCE \u00B7 UNSTAGED" : "PERSISTENCE \u00B7 IN SYNC"
+                accent: Services.MonitorService.persistState === "dirty"
                     ? Config.ThemeConfig.colors.warning : Config.ThemeConfig.colors.success
+                filled: true
             }
 
             Text {
                 Layout.fillWidth: true
                 text: Services.MonitorService.persistState === "dirty"
-                      ? "Live settings are not staged to ~/.config/hypr/monitors.lua — a reload drops them."
-                      : "Staged desc-keyed rules match live · they follow each display across cable moves."
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                      ? "Live settings are not staged to ~/.config/hypr/monitors.lua \u2014 a reload drops them."
+                      : "Staged desc-keyed rules match live \u00B7 they follow each display across cable moves."
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                 color: Config.ThemeConfig.colors.textDim
                 elide: Text.ElideRight
             }
