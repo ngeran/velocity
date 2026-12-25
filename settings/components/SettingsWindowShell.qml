@@ -181,6 +181,10 @@ Item {
     function searchIpcOpen(q) {
         searchPalette.openPalette()
         paletteInput.text = q
+        // An IPC call is not a keystroke: run the scan now, not 150 ms
+        // later, so a scripted look never catches an empty list.
+        searchDebounce.stop()
+        searchPalette.refresh()
     }
 
     // End-to-end search probe: run the query and activate the first hit —

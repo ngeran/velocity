@@ -194,6 +194,15 @@ ok("cache stores the lowercase title and haystack once", () => {
     assert.equal(cache(undefined), undefined)
 })
 
+ok("a synonym group is keyed on a word a seed really holds", () => {
+    assert.deepEqual(titles(CATALOG, "dark"), ["Theme Switcher"])
+    assert.deepEqual(titles(CATALOG, "light"), ["Theme Switcher"])
+    assert.deepEqual(titles(CATALOG, "themes"), ["Theme Switcher"])
+    // Two letters: too short for a guess, long enough for an exact synonym.
+    assert.deepEqual(titles(CATALOG, "bt"), ["BLUETOOTH"])
+    assert.ok(!titles(CATALOG, "wi").includes("NETWORK"))
+})
+
 ok("the synonym table is keyed on lowercase words the UI writes", () => {
     for (const [ui, alts] of Object.entries(SYNONYMS)) {
         assert.match(ui, /^[a-z]+$/)

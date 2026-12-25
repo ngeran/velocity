@@ -46,14 +46,15 @@
 // Words as the UI writes them → what a user types instead. Keyed on the UI
 // word because that is the one an entry's haystack holds; the typed word is
 // the one nobody registered. "wifi" and "hdr" are two the palette used to
-// answer with nothing.
+// answer with nothing. The key is the word a SEED holds ("theme", as in
+// "theme color palette"), never the tab key ("themes").
 export const SYNONYMS = {
     network:       ["wifi", "wireless", "ethernet"],
     bluetooth:     ["bt"],
     audio:         ["sound", "volume"],
     display:       ["screen", "monitor", "hdr", "brightness", "vrr"],
     plugins:       ["extensions", "widgets"],
-    themes:        ["colors", "dark", "light"],
+    theme:         ["themes", "colors", "dark", "light"],
     wallpapers:    ["background", "backgrounds"],
     keybinds:      ["shortcuts", "hotkeys", "keys"],
     notifications: ["dnd", "alerts"],
@@ -178,7 +179,8 @@ function wordScore(word, title, hay) {
     if (inHay !== -1)
         return 30 - (inHay === 0 || hay[inHay - 1] === " " ? 2 : 0)
 
-    if (word.length < MIN_FUZZY) return null
+    // A short word ("bt") skips the guesses but keeps an exact synonym.
+    if (word.length < MIN_FUZZY) return synonymScore(word, hay)
     const syn = synonymScore(word, hay)
     if (syn !== null) return syn
     return bestOf(fuzzyScore(50, word, title), fuzzyScore(60, word, hay))
