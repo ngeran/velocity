@@ -836,6 +836,10 @@ Item {
                             repeat: true
                             running: root.onScreen && Config.SharedState.dashboardVisible
                             onTriggered: cursorBlink.on = !cursorBlink.on
+                            // The caret rests visible whenever the gate is
+                            // shut: left hidden when the blink stopped on its
+                            // dark half, it stayed dark on return (S20).
+                            onRunningChanged: if (!running) cursorBlink.on = true
                         }
                     }
 
