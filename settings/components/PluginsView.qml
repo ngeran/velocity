@@ -1,5 +1,10 @@
 // =============================================================================
 // PluginsView.qml — CONTROL ▸ PLUGINS: plugin manager (theme-aware)
+//
+// S13 (settings redesign): the section flag follows the page being on
+// screen and the window being shown; the count badge rides HudChip;
+// square corners, type tokens and \uXXXX glyphs. The rows, the confirm
+// dialog and the settings form keep their logic.
 // =============================================================================
 // Compact rows ordered like the bar (left → center → right, then headless
 // plugins), search-as-you-type, status chips (ERROR carries the live
@@ -37,9 +42,21 @@ ColumnLayout {
     readonly property var kinds: ["bar-widget", "overlay", "service"]
     readonly property var sections: ["left", "center", "right"]
 
-    Component.onCompleted: mgr.sectionVisible = true
+    // S13: the section flag follows this page being on screen AND the window
+    // being shown — the service's 5 s refresh and its trash fork rest while
+    // it is false, and it refreshes once on every return. CONTROL is a light
+    // tab that stays loaded; a tab switch hides the slot Loader and leaves
+    // this page's own flag alone, so the walk reads every ancestor's
+    // `visible` (each read is a binding dependency).
+    function renderedOnScreen() {
+        for (var p = view; p !== null; p = p.parent)
+            if (!p.visible) return false
+        return true
+    }
+    readonly property bool sectionShown: renderedOnScreen() && Config.SharedState.dashboardVisible
+    Component.onCompleted: mgr.sectionVisible = sectionShown
     Component.onDestruction: mgr.sectionVisible = false
-    onVisibleChanged: mgr.sectionVisible = visible
+    onSectionShownChanged: mgr.sectionVisible = sectionShown
 
     // ── search + filter ─────────────────────────────────────────────────────
     property string search: ""
@@ -162,8 +179,8 @@ ColumnLayout {
 
         Text {
             visible: !form.loaded
-            text: "loading settings…"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+            text: "loading settings\u2026"
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             color: Config.ThemeConfig.colors.textDim
         }
 
@@ -175,7 +192,7 @@ ColumnLayout {
             spacing: 8
             Text {
                 text: "PLUGIN SETTINGS"
-                font.family: Config.ControlConfig.fontSans; font.pixelSize: 8; font.bold: true
+                font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true
                 font.letterSpacing: 1.0
                 color: Config.ThemeConfig.colors.textDim
                 Layout.minimumWidth: 0
@@ -201,7 +218,7 @@ ColumnLayout {
                     Layout.preferredWidth: 160
                     Layout.minimumWidth: 0
                     elide: Text.ElideRight
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 9; font.bold: true
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true
                     color: Config.ThemeConfig.colors.textDim
                 }
 
@@ -211,7 +228,7 @@ ColumnLayout {
                     Layout.fillWidth: field.textual
                     Layout.maximumWidth: 280
                     Layout.preferredHeight: 22
-                    radius: Config.ControlConfig.radiusSmall
+                    radius: 0
                     color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.7)
                     border.color: fieldInput.activeFocus ? Config.ControlConfig.accent : Config.ThemeConfig.colors.outlineVariant
                     border.width: 1
@@ -222,7 +239,7 @@ ColumnLayout {
                         clip: true
                         selectByMouse: true
                         color: Config.ThemeConfig.colors.text
-                        font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                        font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                         text: field.value === undefined ? ""
                               : (field.spec.type === "list" ? field.value.join(", ") : String(field.value))
                         onEditingFinished: {
@@ -264,8 +281,8 @@ ColumnLayout {
 
                 Text {
                     visible: field.spec.type === "number" && (field.spec.min !== undefined || field.spec.max !== undefined)
-                    text: (field.spec.min !== undefined ? field.spec.min : "…") + " – " + (field.spec.max !== undefined ? field.spec.max : "…")
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                    text: (field.spec.min !== undefined ? field.spec.min : "\u2026") + " \u2013 " + (field.spec.max !== undefined ? field.spec.max : "\u2026")
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     color: Config.ThemeConfig.colors.textDim
                 }
                 Item { Layout.fillWidth: true }
@@ -274,11 +291,11 @@ ColumnLayout {
 
         Text {
             visible: form.error !== ""
-            text: "⚠ " + form.error
+            text: "\u26A0 " + form.error
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             elide: Text.ElideRight
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             color: Config.ThemeConfig.colors.error
         }
     }
@@ -292,7 +309,7 @@ ColumnLayout {
 
         Text {
             text: "CONTROLS  /  PLUGIN HOST"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             font.letterSpacing: 1.2; color: Config.ThemeConfig.colors.textDim
         }
 
@@ -302,22 +319,14 @@ ColumnLayout {
 
             Text {
                 text: "Plugin Manager"
-                font.family: Config.ControlConfig.fontSans; font.pixelSize: 20
+                font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeTitle
                 font.bold: true; color: Config.ThemeConfig.colors.text
             }
-            Rectangle {
-                width: countLbl.implicitWidth + 14; height: 18; radius: 9
-                color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.success, 0.12)
-                border.color: Config.ThemeConfig.colors.success; border.width: 1
-                Text { id: countLbl; anchors.centerIn: parent
-                    text: view.mgr.plugins.length + " DISCOVERED"
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 9; font.bold: true
-                    color: Config.ThemeConfig.colors.success }
-            }
+            HudChip { text: view.mgr.plugins.length + " DISCOVERED"; accent: Config.ThemeConfig.colors.success; filled: true }
             Text {
                 visible: view.mgr.busy
-                text: "WORKING…"
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                text: "WORKING\u2026"
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                 color: Config.ControlConfig.accent
             }
             Item { Layout.fillWidth: true }
@@ -335,13 +344,13 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         Text { text: "NEW ID"
-            font.family: Config.ControlConfig.fontSans; font.pixelSize: 9
+            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
             font.bold: true; color: Config.ThemeConfig.colors.textDim }
         Rectangle {
             Layout.preferredWidth: 170; Layout.minimumWidth: 60
             Layout.fillWidth: true; Layout.maximumWidth: 200
             Layout.preferredHeight: 24
-            radius: Config.ControlConfig.radiusSmall
+            radius: 0
             color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.7)
             border.color: scaffoldInput.activeFocus ? Config.ControlConfig.accent : Config.ThemeConfig.colors.outlineVariant
             border.width: 1
@@ -350,7 +359,7 @@ ColumnLayout {
                 anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                 verticalAlignment: TextInput.AlignVCenter
                 color: Config.ThemeConfig.colors.text
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                 text: "nikos.myplugin"
                 selectByMouse: true
             }
@@ -367,13 +376,13 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         Text { text: "INSTALL FROM GIT"
-            font.family: Config.ControlConfig.fontSans; font.pixelSize: 9
+            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
             font.bold: true; color: Config.ThemeConfig.colors.textDim }
         Rectangle {
             Layout.preferredWidth: 300; Layout.minimumWidth: 80
             Layout.fillWidth: true; Layout.maximumWidth: 340
             Layout.preferredHeight: 24
-            radius: Config.ControlConfig.radiusSmall
+            radius: 0
             color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.7)
             border.color: gitInput.activeFocus ? Config.ControlConfig.accent : Config.ThemeConfig.colors.outlineVariant
             border.width: 1
@@ -382,10 +391,10 @@ ColumnLayout {
                 anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                 verticalAlignment: TextInput.AlignVCenter
                 color: Config.ThemeConfig.colors.text
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                 Text { anchors.fill: parent; visible: parent.text === ""
                     text: "https://git-host.com/user/plugin-repo.git"
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     verticalAlignment: Text.AlignVCenter
                     color: Config.ThemeConfig.colors.textDim }
                 selectByMouse: true
@@ -399,26 +408,26 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         Text {
-            text: "⌕"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 11
+            text: "\u2315"
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel
             color: Config.ThemeConfig.colors.textDim
         }
         TextInput {
             id: searchInput
             Layout.fillWidth: true
             color: Config.ThemeConfig.colors.text
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             clip: true
             Text { anchors.fill: parent; visible: parent.text === ""
-                text: "filter by name, id or description…"
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                text: "filter by name, id or description\u2026"
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                 color: Config.ThemeConfig.colors.textDim }
             onTextChanged: view.search = text
         }
         Text {
             visible: view.mgr.lastError !== ""
-            text: "⚠ " + view.mgr.lastError
-            font.family: Config.ControlConfig.fontSans; font.pixelSize: 9
+            text: "\u26A0 " + view.mgr.lastError
+            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
             color: Config.ThemeConfig.colors.error
         }
     }
@@ -457,7 +466,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        radius: Config.ControlConfig.radiusCard
+        radius: 0
         color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.4)
         border.color: Config.ThemeConfig.colors.outlineVariant
         border.width: 1
@@ -484,7 +493,7 @@ ColumnLayout {
                         readonly property bool formOpen: view.settingsOpen === plugin.id
                         width: rows.width
                         height: 34 + (formOpen ? formLoader.implicitHeight + 10 : 0)
-                        radius: Config.ControlConfig.radiusSmall
+                        radius: 0
                         color: rowMa.containsMouse || formOpen
                                ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.7)
                                : "transparent"
@@ -509,7 +518,7 @@ ColumnLayout {
 
                             Text {
                                 text: row.plugin.name + "  " + row.plugin.version
-                                font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                                 font.bold: row.plugin.enabled
                                 color: row.plugin.enabled ? Config.ThemeConfig.colors.text : Config.ThemeConfig.colors.textDim
                                 elide: Text.ElideRight
@@ -518,7 +527,7 @@ ColumnLayout {
                             }
                             Text {
                                 text: row.plugin.id
-                                font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                                 color: Config.ThemeConfig.colors.textDim
                                 elide: Text.ElideRight
                                 Layout.maximumWidth: 200
@@ -527,14 +536,14 @@ ColumnLayout {
                             // where it comes from: user / system / bundled / builtin
                             Text {
                                 text: (row.plugin.source || "").toUpperCase()
-                                font.family: Config.ControlConfig.fontMono; font.pixelSize: 8; font.bold: true
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                                 font.letterSpacing: 0.8
                                 color: row.plugin.source === "builtin" ? Config.ControlConfig.accent : Config.ThemeConfig.colors.textDim
                             }
                             Text {
                                 visible: row.plugin.commands.length > 0
-                                text: "⌗ " + row.plugin.commands.join(" ")
-                                font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                                text: "\u2317 " + row.plugin.commands.join(" ")
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                                 color: Config.ThemeConfig.colors.warning
                                 elide: Text.ElideRight
                                 Layout.maximumWidth: 120
@@ -543,7 +552,7 @@ ColumnLayout {
                             Text {
                                 visible: row.isErr
                                 text: row.plugin.error
-                                font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                                 color: Config.ThemeConfig.colors.error
                                 elide: Text.ElideMiddle
                                 Layout.maximumWidth: 160
@@ -601,9 +610,9 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: view.visiblePlugins.length === 0 && !view.mgr.busy
             text: view.mgr.plugins.length === 0
-                  ? "// no plugins — is the bar running? (qs -c bar)"
+                  ? "// no plugins \u2014 is the bar running? (qs -c bar)"
                   : "// no match for this filter"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             color: Config.ThemeConfig.colors.textDim
         }
     }
@@ -615,7 +624,7 @@ ColumnLayout {
         visible: view.mgr.trash.length > 0
         Layout.fillWidth: true
         Layout.preferredHeight: trashCol.implicitHeight + 12
-        radius: Config.ControlConfig.radiusSmall
+        radius: 0
         color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.4)
         border.color: Config.ThemeConfig.colors.outlineVariant
         border.width: 1
@@ -628,7 +637,7 @@ ColumnLayout {
 
             Text {
                 text: "TRASH"
-                font.family: Config.ControlConfig.fontSans; font.pixelSize: 9; font.bold: true
+                font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true
                 color: Config.ThemeConfig.colors.textDim
             }
             Repeater {
@@ -638,14 +647,14 @@ ColumnLayout {
                     spacing: 10
                     Text {
                         text: modelData.id
-                        font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                        font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                         color: Config.ThemeConfig.colors.text
                     }
                     Text {
                         text: modelData.entry
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                        font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                         color: Config.ThemeConfig.colors.textDim
                     }
                     BarButton { label: "RESTORE"; onActivated: view.mgr.restore(modelData.entry) }
@@ -660,7 +669,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 30
-        radius: Config.ControlConfig.radiusSmall
+        radius: 0
         color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.55)
         border.color: Config.ThemeConfig.colors.outlineVariant
         border.width: 1
@@ -669,8 +678,8 @@ ColumnLayout {
             anchors.left: parent.left; anchors.leftMargin: 12
             anchors.right: parent.right; anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            text: "New and installed plugins go to " + view.mgr.userDir + "/<author.name>/ · terminal: velocity-plugin help"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+            text: "New and installed plugins go to " + view.mgr.userDir + "/<author.name>/ \u00B7 terminal: velocity-plugin help"
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             color: Config.ThemeConfig.colors.textDim
             elide: Text.ElideRight
         }
