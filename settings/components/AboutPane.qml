@@ -12,7 +12,7 @@
 //     the tier list lives THERE, never duplicated here).
 //   FONTS — fc-list presence probes for the two families the bar names.
 //
-// All probes are one-shot Processes kicked on first show + the REFRESH pill;
+// All probes are one-shot Processes kicked on first show + the REFRESH button;
 // each renders an honest "—" until its answer lands.
 // =============================================================================
 
@@ -191,7 +191,7 @@ Item {
                 label: root.lastRun === null ? "NO DATA" : (root.lastRun.ok ? "HEALTHY" : "DEGRADED")
                 kind: root.lastRun === null ? "idle" : (root.lastRun.ok ? "ok" : "err")
             }
-            Pill { text: "REFRESH"; accentStyle: true; onActivated: root.refreshAll() }
+            BarButton { label: "REFRESH"; tint: Config.ThemeConfig.colors.accent; onActivated: root.refreshAll() }
         }
 
         // ── RUNTIME CHECK (last summary) ─────────────────────────────────

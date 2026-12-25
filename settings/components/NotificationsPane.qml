@@ -4,10 +4,10 @@
 // DND toggle, clear-all (+undo) and the expired-notification history — every
 // read goes through HostBridge.notifications (the bar process's one
 // NotificationService; zero private state copies here). Clear is SOFT
-// (clear-as-timestamp): RESTORE brings the hidden rows back, so the undo pill
-// shows only while something is actually hidden. The history list is the
-// reaper's archive (read notifications that expired — capped, newest first;
-// rows carry appName/summary/ts/urgency).
+// (clear-as-timestamp): RESTORE brings the hidden rows back, so the undo
+// button shows only while something is actually hidden. The history list is
+// the reaper's archive (read notifications that expired — capped, newest
+// first; rows carry appName/summary/ts/urgency).
 // =============================================================================
 
 import QtQuick
@@ -62,6 +62,16 @@ Item {
     }
     Component.onDestruction: Services.SearchIndex.unregister(this)
 
+    // The page's on/off switch: the synced CardToggle with this root's token
+    // hooks (`primary` is the control-state ink; the quietest hairline is the
+    // resting edge). Same contract: the caller owns `checked` and flips it
+    // in `onToggled`.
+    component Toggle: CardToggle {
+        accentColor: Config.ThemeConfig.colors.primary
+        textColor: Config.ThemeConfig.colors.text
+        outlineColor: Config.ThemeConfig.colors.outlineVariant
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Config.ControlConfig.space4
@@ -104,12 +114,9 @@ Item {
                         Layout.fillWidth: true; Layout.minimumWidth: 0
                     }
                 }
-                CardToggle {
+                Toggle {
                     checked: root.n !== null && root.n.dnd
                     dimmed: root.n === null
-                    accentColor: Config.ControlConfig.accent
-                    textColor: Config.ThemeConfig.colors.text
-                    outlineColor: Config.ThemeConfig.colors.outlineVariant
                     onToggled: if (root.n) root.n.setDnd(!root.n.dnd)
                 }
             }
@@ -190,12 +197,9 @@ Item {
                     }
                     onEditingFinished: root._commitSchedule()
                 }
-                CardToggle {
+                Toggle {
                     checked: root.n !== null && root.n.scheduleEnabled
                     dimmed: root.n === null
-                    accentColor: Config.ControlConfig.accent
-                    textColor: Config.ThemeConfig.colors.text
-                    outlineColor: Config.ThemeConfig.colors.outlineVariant
                     onToggled: root._commitSchedule(checked)
                 }
             }
@@ -204,17 +208,16 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Config.ControlConfig.space2
-                Pill {
-                    text: "CLEAR ALL"
-                    danger: true
-                    enabled: root.n !== null && root.n.model.count > 0
-                    opacity: enabled ? 1.0 : 0.4
+                BarButton {
+                    label: "CLEAR ALL"
+                    tint: Config.ThemeConfig.colors.error
+                    available: root.n !== null && root.n.model.count > 0
                     onActivated: if (root.n) root.n.clearAll()
                 }
-                Pill {
+                BarButton {
                     // Clear is soft — this undo exists whenever rows are hidden.
-                    text: "RESTORE " + (root.n !== null ? root.n.clearedCount : 0)
-                    accentStyle: true
+                    label: "RESTORE " + (root.n !== null ? root.n.clearedCount : 0)
+                    tint: Config.ThemeConfig.colors.accent
                     visible: root.n !== null && root.n.clearedCount > 0
                     onActivated: if (root.n) root.n.restoreCleared()
                 }

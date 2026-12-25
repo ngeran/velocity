@@ -165,9 +165,19 @@ Item {
             onChosen: picked()
         }
 
+        // The page's on/off switch: the synced CardToggle with this root's
+        // token hooks (`primary` is the control-state ink; the quietest
+        // hairline is the resting edge). Same contract: the caller owns
+        // `checked` and flips it in `onToggled`.
+        component Toggle: CardToggle {
+            accentColor: Config.ThemeConfig.colors.primary
+            textColor: Config.ThemeConfig.colors.text
+            outlineColor: Config.ThemeConfig.colors.outlineVariant
+        }
+
         // ── DESKTOP (Hyprland) row helpers ─────────────────────────────
         // One row per catalog entry; choices become pills, bools become a
-        // ToggleSwitch. Values read live from Hyprland (one batched getoption),
+        // toggle. Values read live from Hyprland (one batched getoption),
         // writes apply instantly through hl.config eval — "…" means the
         // readback has not landed, never a fallback number.
         component HyprRow: SettingRow {
@@ -215,7 +225,7 @@ Item {
                 Services.SearchIndex.register({ title: def.label, tab: "settings",
                     section: "desktop", keywords: keywords, item: hyprToggleRow })
             Component.onDestruction: Services.SearchIndex.unregister(hyprToggleRow)
-            ToggleSwitch {
+            Toggle {
                 checked: Services.HyprSettingsService.effective(hyprToggleRow.def.key) === true
                 enabled: Services.HyprSettingsService.effective(hyprToggleRow.def.key) !== undefined
                 onToggled: Services.HyprSettingsService.set(

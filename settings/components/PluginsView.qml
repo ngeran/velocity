@@ -86,6 +86,16 @@ ColumnLayout {
         return view.sections[(i + 1) % view.sections.length]
     }
 
+    // The page's on/off switch: the synced CardToggle with this root's token
+    // hooks (`primary` is the control-state ink; the quietest hairline is the
+    // resting edge). Same contract: the caller owns `checked` and flips it
+    // in `onToggled`.
+    component Toggle: CardToggle {
+        accentColor: Config.ThemeConfig.colors.primary
+        textColor: Config.ThemeConfig.colors.text
+        outlineColor: Config.ThemeConfig.colors.outlineVariant
+    }
+
     // ── schema-driven settings form (one per open row) ───────────────────────
     // Reads and writes through the bar's SettingsStore (mgr.loadSettings /
     // setSetting), so values are coerced by the same schema the plugin sees.
@@ -171,7 +181,7 @@ ColumnLayout {
                 Layout.minimumWidth: 0
             }
             Item { Layout.fillWidth: true }
-            Pill { text: "RESET DEFAULTS"; onActivated: form.applyDefaults() }
+            BarButton { label: "RESET DEFAULTS"; onActivated: form.applyDefaults() }
         }
 
         Repeater {
@@ -224,7 +234,7 @@ ColumnLayout {
                     }
                 }
 
-                ToggleSwitch {
+                Toggle {
                     visible: field.spec.type === "bool"
                     checked: field.value === true
                     onToggled: form.commit(field.key, !(field.value === true))
@@ -311,7 +321,7 @@ ColumnLayout {
                 color: Config.ControlConfig.accent
             }
             Item { Layout.fillWidth: true }
-            Pill { text: "RESCAN"; onActivated: view.mgr.rescan() }
+            BarButton { label: "RESCAN"; onActivated: view.mgr.rescan() }
         }
     }
 
@@ -346,11 +356,11 @@ ColumnLayout {
             }
         }
         // kind: click cycles bar-widget → overlay → service
-        Pill {
-            text: view.newKind.toUpperCase()
+        BarButton {
+            label: view.newKind.toUpperCase()
             onActivated: view.newKind = view.kinds[(view.kinds.indexOf(view.newKind) + 1) % view.kinds.length]
         }
-        Pill { text: "NEW PLUGIN"; accentStyle: true; onActivated: view.mgr.scaffold(scaffoldInput.text, view.newKind) }
+        BarButton { label: "NEW PLUGIN"; tint: Config.ThemeConfig.colors.accent; onActivated: view.mgr.scaffold(scaffoldInput.text, view.newKind) }
         Item { Layout.fillWidth: true }
     }
     RowLayout {
@@ -381,7 +391,7 @@ ColumnLayout {
                 selectByMouse: true
             }
         }
-        Pill { text: "INSTALL"; onActivated: view.mgr.installGit(gitInput.text) }
+        BarButton { label: "INSTALL"; onActivated: view.mgr.installGit(gitInput.text) }
     }
 
     // ── search ────────────────────────────────────────────────────────────────
@@ -427,13 +437,14 @@ ColumnLayout {
                 { key: "disabled", label: "DISABLED" },
                 { key: "error", label: "ERROR" }
             ]
-            Pill {
+            BarButton {
                 readonly property bool isErr: modelData.key === "error"
-                text: isErr && view.errorCount > 0 ? "ERROR " + view.errorCount : modelData.label
-                accentStyle: view.statusFilter === modelData.key
-                // Pill paints danger over accentStyle, so an errored ERROR
+                label: isErr && view.errorCount > 0 ? "ERROR " + view.errorCount : modelData.label
+                // Danger wins over the selected tint, so an errored ERROR
                 // chip reads red whether or not it's the active filter.
-                danger: isErr && view.errorCount > 0
+                tint: isErr && view.errorCount > 0 ? Config.ThemeConfig.colors.error
+                      : view.statusFilter === modelData.key ? Config.ThemeConfig.colors.accent
+                      : Config.ThemeConfig.colors.secondary
                 onActivated: view.statusFilter = modelData.key
             }
         }
@@ -542,23 +553,23 @@ ColumnLayout {
                             Item { Layout.fillWidth: true }
 
                             // bar section — click moves it to the next one (appended)
-                            Pill {
+                            BarButton {
                                 visible: view.isBarWidget(row.plugin)
-                                text: (row.plugin.section || row.plugin.defaultSection || "right").toUpperCase()
+                                label: (row.plugin.section || row.plugin.defaultSection || "right").toUpperCase()
                                 onActivated: view.mgr.place(row.plugin.id, view.nextSection(row.plugin))
                             }
                             // reorder within the section (the bar clamps at the edges)
-                            Pill { visible: view.isBarWidget(row.plugin) && !!row.plugin.section; text: "▲"; onActivated: view.mgr.move(row.plugin.id, -1) }
-                            Pill { visible: view.isBarWidget(row.plugin) && !!row.plugin.section; text: "▼"; onActivated: view.mgr.move(row.plugin.id, 1) }
+                            BarButton { visible: view.isBarWidget(row.plugin) && !!row.plugin.section; label: "\u25b2"; onActivated: view.mgr.move(row.plugin.id, -1) }
+                            BarButton { visible: view.isBarWidget(row.plugin) && !!row.plugin.section; label: "\u25bc"; onActivated: view.mgr.move(row.plugin.id, 1) }
 
-                            Pill {
+                            BarButton {
                                 visible: view.hasSettings(row.plugin)
-                                text: "⚙"
-                                accentStyle: row.formOpen
+                                label: "\u2699"
+                                tint: row.formOpen ? Config.ThemeConfig.colors.accent : Config.ThemeConfig.colors.secondary
                                 onActivated: view.settingsOpen = row.formOpen ? "" : row.plugin.id
                             }
 
-                            ToggleSwitch {
+                            Toggle {
                                 checked: row.plugin.enabled
                                 Layout.alignment: Qt.AlignVCenter
                                 onToggled: view.mgr.setEnabled(row.plugin.id, !row.plugin.enabled)
@@ -637,7 +648,7 @@ ColumnLayout {
                         font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
                         color: Config.ThemeConfig.colors.textDim
                     }
-                    Pill { text: "RESTORE"; onActivated: view.mgr.restore(modelData.entry) }
+                    BarButton { label: "RESTORE"; onActivated: view.mgr.restore(modelData.entry) }
                 }
             }
         }

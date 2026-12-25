@@ -30,7 +30,6 @@ ControlSeg 1.0 ControlSeg.qml
 ControlRow 1.0 ControlRow.qml
 BarFailureBanner 1.0 BarFailureBanner.qml
 SectionHeader 1.0 SectionHeader.qml
-Pill 1.0 Pill.qml
 AudioDeviceRow 1.0 AudioDeviceRow.qml
 PanelDropdown 1.0 PanelDropdown.qml
 StatusBadge 1.0 StatusBadge.qml
@@ -39,7 +38,6 @@ InfoStatRow 1.0 InfoStatRow.qml
 SettingsModule 1.0 SettingsModule.qml
 CoreSystemPane 1.0 CoreSystemPane.qml
 PluginsView 1.0 PluginsView.qml
-ToggleSwitch 1.0 ToggleSwitch.qml
 ConfirmDialog 1.0 ConfirmDialog.qml
 DisplayIpc 1.0 DisplayIpc.qml
 NetworkEngineerView 1.0 NetworkEngineerView.qml

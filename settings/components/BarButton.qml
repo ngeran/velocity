@@ -1,10 +1,11 @@
 // =============================================================================
 // BarButton.qml — the Theme page's outlined action button
 // =============================================================================
-// One action style for the editor bar, the colour picker and the page's dock
-// (the dock was bare text links; the editor had boxed buttons). `tint` is the
-// button's colour: its border, its label, and its fill while hovered or when
-// `filled`. `available` is the disabled state: dimmed and not clickable.
+// One action style for the whole card: the editor bar, the colour picker, the
+// page docks, and every chip and toggle-button that used to be a Pill.
+// `tint` is the button's colour: its border, its label, and its fill while
+// hovered or when `filled`. `available` is the disabled state: dimmed and not
+// clickable.
 //
 // On a fill the label takes white or black, whichever reads better on the
 // tint. The theme's background colour is not used for it: a fill can be the
@@ -48,7 +49,7 @@ Rectangle {
     enabled: root.available
     opacity: root.available ? 1 : 0.45
 
-    Behavior on color { ColorAnimation { duration: 120 } }
+    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
 
     Text {
         id: labelText
@@ -60,7 +61,7 @@ Rectangle {
         font.letterSpacing: 1
         font.family: Config.SettingsConfig.fontFamily
         color: root.showFill ? root.fillLabel : root.tint
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
     }
 
     MouseArea {

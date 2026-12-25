@@ -158,7 +158,7 @@ ColumnLayout {
     // ═════════════════════════════════════════════════════════════════════════
     // 1. HEADER — breadcrumb · Display Manager · badges · global actions
     // ═════════════════════════════════════════════════════════════════════════
-    // Reserved-footprint header (ControlRow): the action pills claim their
+    // Reserved-footprint header (ControlRow): the action buttons claim their
     // width and the title column absorbs the squeeze at the 720×480 floor
     // (label elides, chips clip) instead of pushing controls off-panel.
     ControlRow {
@@ -183,11 +183,12 @@ ColumnLayout {
             return out
         }
 
-        Pill { text: "DETECT"; onActivated: Services.MonitorService.refresh() }
-        Pill { text: "IDENTIFY"; onActivated: Services.MonitorService.identify() }
-        Pill {
-            text: "STAGE & APPLY"
-            accentStyle: Services.MonitorService.persistState === "dirty"
+        BarButton { label: "DETECT"; onActivated: Services.MonitorService.refresh() }
+        BarButton { label: "IDENTIFY"; onActivated: Services.MonitorService.identify() }
+        BarButton {
+            label: "STAGE & APPLY"
+            tint: Services.MonitorService.persistState === "dirty"
+                  ? Config.ThemeConfig.colors.accent : Config.ThemeConfig.colors.secondary
             onActivated: Services.MonitorService.stageToNix()
         }
     }
@@ -226,8 +227,8 @@ ColumnLayout {
                     color: Config.ThemeConfig.colors.textDim
                 }
             }
-            Pill { text: "KEEP"; accentStyle: true; onActivated: Services.MonitorService.confirmKeep() }
-            Pill { text: "REVERT"; onActivated: Services.MonitorService.revertNow() }
+            BarButton { label: "KEEP"; tint: Config.ThemeConfig.colors.accent; onActivated: Services.MonitorService.confirmKeep() }
+            BarButton { label: "REVERT"; onActivated: Services.MonitorService.revertNow() }
         }
     }
 
@@ -843,10 +844,10 @@ ColumnLayout {
                 // (The AUTO-BLANK row went with HypridleService in P3.9 — idle
                 // timeouts live in omni-nix's hypridle.conf, D9.)
 
-                Pill {
+                BarButton {
                     Layout.alignment: Qt.AlignHCenter
-                    text: "APPLY QD-OLED SAFE PRESET"
-                    accentStyle: true
+                    label: "APPLY QD-OLED SAFE PRESET"
+                    tint: Config.ThemeConfig.colors.accent
                     onActivated: view.applyOledPreset()
                 }
 
@@ -887,8 +888,8 @@ ColumnLayout {
                 elide: Text.ElideRight
             }
 
-            Pill {
-                text: "STAGE CURRENT SETTINGS"
+            BarButton {
+                label: "STAGE CURRENT SETTINGS"
                 onActivated: Services.MonitorService.stageToNix()
             }
         }

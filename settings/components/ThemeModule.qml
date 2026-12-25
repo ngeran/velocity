@@ -233,6 +233,16 @@ Item {
         }
     }
 
+    // The page's on/off switch: the synced CardToggle with this root's token
+    // hooks (`primary` is the control-state ink; the quietest hairline is the
+    // resting edge). Same contract: the caller owns `checked` and flips it
+    // in `onToggled`.
+    component Toggle: Components.CardToggle {
+        accentColor: Config.ThemeConfig.colors.primary
+        textColor: Config.ThemeConfig.colors.text
+        outlineColor: Config.ThemeConfig.colors.outlineVariant
+    }
+
     // ---- layout ---------------------------------------------------------------
 
     ColumnLayout {
@@ -261,7 +271,7 @@ Item {
                         color: root.oledClampEnabled ? Config.ThemeConfig.colors.text
                                                      : Config.ThemeConfig.colors.textDim
                     }
-                    ToggleSwitch {
+                    Toggle {
                         checked: root.oledClampEnabled
                         onToggled: Services.ThemeService.setOledClamp(!root.oledClampEnabled)
                     }
@@ -277,7 +287,7 @@ Item {
                         color: root.followWallpaper ? Config.ThemeConfig.colors.text
                                                     : Config.ThemeConfig.colors.textDim
                     }
-                    ToggleSwitch {
+                    Toggle {
                         checked: root.followWallpaper
                         onToggled: Services.SettingsConfigService.setMatugenOnWallpaperChange(
                                        !Services.SettingsConfigService.matugenOnWallpaperChange)
@@ -294,7 +304,7 @@ Item {
                         color: root.hoverPreviewEnabled ? Config.ThemeConfig.colors.text
                                                         : Config.ThemeConfig.colors.textDim
                     }
-                    ToggleSwitch {
+                    Toggle {
                         checked: root.hoverPreviewEnabled
                         onToggled: {
                             Services.SettingsConfigService.setThemeHoverPreview(checked)

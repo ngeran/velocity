@@ -132,6 +132,16 @@ Item {
         }
     }
 
+    // The page's on/off switch: the synced CardToggle with this root's token
+    // hooks (`primary` is the control-state ink; the quietest hairline is the
+    // resting edge). Same contract: the caller owns `checked` and flips it
+    // in `onToggled`.
+    component Toggle: CardToggle {
+        accentColor: Config.ThemeConfig.colors.primary
+        textColor: Config.ThemeConfig.colors.text
+        outlineColor: Config.ThemeConfig.colors.outlineVariant
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     // 1. HEADER — glyph tile · SSID · badge · status line · QR · power toggle
     // ═════════════════════════════════════════════════════════════════════════
@@ -218,7 +228,7 @@ Item {
         }
 
         // Wi-Fi power toggle
-        ToggleSwitch {
+        Toggle {
             checked: view.connectionState.wifiEnabled
             Layout.alignment: Qt.AlignVCenter
             onToggled: Services.HostBridge.network.toggleWifi()

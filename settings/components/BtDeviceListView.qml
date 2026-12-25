@@ -68,6 +68,16 @@ ColumnLayout {
         }
     }
 
+    // The page's on/off switch: the synced CardToggle with this root's token
+    // hooks (`primary` is the control-state ink; the quietest hairline is the
+    // resting edge). Same contract: the caller owns `checked` and flips it
+    // in `onToggled`.
+    component Toggle: CardToggle {
+        accentColor: Config.ThemeConfig.colors.primary
+        textColor: Config.ThemeConfig.colors.text
+        outlineColor: Config.ThemeConfig.colors.outlineVariant
+    }
+
     // =========================================================================
     // 1. HEADER ROW
     // =========================================================================
@@ -157,7 +167,7 @@ ColumnLayout {
                             color: Config.ThemeConfig.colors.textDim
                         }
                         Item { Layout.fillWidth: true }
-                        ToggleSwitch {
+                        Toggle {
                             Layout.alignment: Qt.AlignVCenter
                             checked: Services.HostBridge.bluetooth.powered
                             onToggled: Services.HostBridge.bluetooth.togglePower()
