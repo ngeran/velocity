@@ -6,6 +6,10 @@
 //   • every commit is one undo step (ThemeService undo / redo).
 // Nothing is saved until the dock's SAVE names it.
 //
+// Type is the one scale (Config.SettingsConfig.fontSize*): words in the word
+// face; numbers, hex and readouts in the value face (Config.ControlConfig.fontNerd,
+// tabular). The groups are hairline boxes: radius 0, no fill, one 1 px edge.
+//
 // The terminal preview shows the palette exactly as Ghostty receives it: it is
 // read back from the block ThemeSync writes (`palette = N=#rrggbb`), so the
 // preview cannot drift from the real mapping.
@@ -29,6 +33,18 @@ Item {
     // True while a saved custom theme is open for editing (the page sets it):
     // card hover previews are held off so they cannot cover the edits.
     property bool editing: false
+
+    // True while the editor is really on screen. The shell leaves a tab on
+    // another page by fading its slot (`visible: opacity > 0.01` on the
+    // Loader), and a child's own `visible` does not follow its ancestors - so
+    // they are walked. The window itself is Config.SharedState.dashboardVisible.
+    readonly property bool onScreen: root.shownUnder(root.parent)
+
+    function shownUnder(item) {
+        for (var it = item; it !== null; it = it.parent)
+            if (!it.visible) return false
+        return true
+    }
 
     // Token the picker is drafting. "" closes it (clicking the selected tile
     // again does that); the terminal preview then takes the whole bottom row.
@@ -191,10 +207,11 @@ Item {
         spacing: 10
 
         // Action bar: what is live, how to edit, and the ways to load a palette.
+        // A hairline group: no fill, one 1 px edge.
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 32
-            color: Config.ThemeConfig.colors.surfaceContainer
+            color: "transparent"
             border.width: 1
             border.color: Config.ThemeConfig.colors.border
 
@@ -217,18 +234,19 @@ Item {
                     text: Services.ThemeService.isRegenerating ? "GENERATING..."
                          : source === "matugen" ? "WALLPAPER PALETTE"
                          : source === "stylix" ? "STYLIX SEED" : "EDITOR READY"
-                    font.pixelSize: 9
+                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
                     font.bold: true
                     font.letterSpacing: 1
                     font.family: Config.SettingsConfig.fontFamily
                     color: Config.ThemeConfig.colors.text
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 Text {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: "Tile hex applies live. The picker drafts - APPLY sends it."
-                    font.pixelSize: 8
+                    font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     font.family: Config.SettingsConfig.fontFamily
                     color: Config.ThemeConfig.colors.textDim
                     elide: Text.ElideRight
@@ -269,7 +287,7 @@ Item {
             visible: Services.ThemeService.regenFailed && Services.ThemeService.regenError !== ""
             text: "REBUILD FAILED: " + Services.ThemeService.regenError
             Layout.fillWidth: true
-            font.pixelSize: 8
+            font.pixelSize: Config.SettingsConfig.fontSizeSmall
             font.family: Config.SettingsConfig.fontFamily
             color: Config.ThemeConfig.colors.error
             elide: Text.ElideRight
@@ -285,18 +303,22 @@ Item {
 
             Text {
                 text: "COLOR MATRIX"
-                font.pixelSize: 11
+                font.pixelSize: Config.SettingsConfig.fontSizeLabel
                 font.bold: true
                 font.letterSpacing: 1
                 font.family: Config.SettingsConfig.fontFamily
                 color: Config.ThemeConfig.colors.text
+                Layout.alignment: Qt.AlignVCenter
             }
+            // A count beside its label: a fact, in the value face.
             Text {
                 text: "16 TOKENS"
-                font.pixelSize: 7
+                font.pixelSize: Config.ControlConfig.fontSmall
                 font.letterSpacing: 1
-                font.family: Config.SettingsConfig.fontFamily
+                font.features: { "tnum": 1 }
+                font.family: Config.ControlConfig.fontNerd
                 color: Config.ThemeConfig.colors.textDim
+                Layout.alignment: Qt.AlignVCenter
             }
             Item { Layout.fillWidth: true }
         }
@@ -323,11 +345,22 @@ Item {
                     Layout.preferredWidth: 1
                     Layout.fillHeight: true
                     Layout.preferredHeight: 70
-                    color: Config.ThemeConfig.colors.background
+                    // A hairline group: no fill. The selected tile is its
+                    // accent edge over tint(accent, 0.12); hover and press are
+                    // the text washes, pressed over hover over the selection.
+                    color: tileMouse.pressed ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.10)
+                         : tileMouse.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+                                                   : (tile.selected ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.accent, 0.12)
+                                                                    : "transparent")
                     border.width: 1
                     border.color: tile.selected ? Config.ThemeConfig.colors.accent : Config.ThemeConfig.colors.border
+                    radius: 0
+
+                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
 
                     MouseArea {
+                        id: tileMouse
+
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
@@ -339,32 +372,41 @@ Item {
                         anchors.margins: 6
                         spacing: 4
 
+                        // The tile's own line: numeral · symbol · where (name).
+                        // The numeral is the value face and takes `accent` on
+                        // the selected tile, as an index row does.
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 4
 
                             Text {
                                 text: ("0" + tile.number).slice(-2)
-                                font.pixelSize: 14
-                                font.family: Config.HudConfig.fontDoto
-                                color: Config.ThemeConfig.colors.text
+                                font.pixelSize: Config.SettingsConfig.fontSizeSmall
+                                font.letterSpacing: 1
+                                font.features: { "tnum": 1 }
+                                font.family: Config.ControlConfig.fontNerd
+                                color: tile.selected ? Config.ThemeConfig.colors.accent
+                                                     : Config.ThemeConfig.colors.textDim
+                                Layout.alignment: Qt.AlignVCenter
                             }
                             Text {
                                 text: tile.token.symbol
-                                font.pixelSize: 9
+                                font.pixelSize: Config.SettingsConfig.fontSizeSmall
                                 font.bold: true
                                 font.family: Config.ControlConfig.fontNerd
                                 color: Config.ThemeConfig.colors.text
+                                Layout.alignment: Qt.AlignVCenter
                             }
                             Text {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 text: tile.token.name
-                                font.pixelSize: 8
+                                font.pixelSize: Config.SettingsConfig.fontSizeSmall
                                 font.family: Config.SettingsConfig.fontFamily
                                 color: Config.ThemeConfig.colors.textDim
                                 elide: Text.ElideRight
                                 horizontalAlignment: Text.AlignRight
+                                Layout.alignment: Qt.AlignVCenter
                             }
                         }
 
@@ -383,7 +425,8 @@ Item {
                             id: hexField
 
                             Layout.fillWidth: true
-                            font.pixelSize: 10
+                            font.pixelSize: Config.ControlConfig.fontSmall
+                            font.features: { "tnum": 1 }
                             font.family: Config.ControlConfig.fontNerd
                             color: Config.ThemeConfig.colors.text
                             selectByMouse: true
@@ -418,7 +461,8 @@ Item {
                 Layout.maximumWidth: 470
                 // A child of a layout: only Layout.* sizes are heard.
                 Layout.fillHeight: true
-                color: Config.ThemeConfig.colors.background
+                // A hairline group while it is open: no fill, the accent edge.
+                color: "transparent"
                 border.width: 1
                 border.color: Config.ThemeConfig.colors.accent
 
@@ -554,7 +598,7 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 text: "PICK COLOR - " + root.tokenName(root.selectedToken).toUpperCase()
-                                font.pixelSize: 9
+                                font.pixelSize: Config.SettingsConfig.fontSizeLabel
                                 font.bold: true
                                 font.letterSpacing: 1
                                 font.family: Config.SettingsConfig.fontFamily
@@ -562,11 +606,14 @@ Item {
                                 wrapMode: Text.WordWrap
                             }
 
+                            // The large hex is typed here: the value face, never
+                            // the display face (dotted zeros and a "1" that
+                            // reads as "i" do not survive being read as hex).
                             Rectangle {
                                 Layout.fillWidth: false
                                 Layout.preferredWidth: 100
                                 Layout.preferredHeight: 34
-                                color: Config.ThemeConfig.colors.surface
+                                color: "transparent"
                                 border.width: 1
                                 border.color: Config.ThemeConfig.colors.outline
 
@@ -576,8 +623,10 @@ Item {
                                     anchors.fill: parent
                                     anchors.leftMargin: 8
                                     verticalAlignment: Text.AlignVCenter
-                                    font.pixelSize: 20
-                                    font.family: Config.HudConfig.fontDoto
+                                    font.pixelSize: Config.SettingsConfig.fontSizeTitle
+                                    font.bold: true
+                                    font.features: { "tnum": 1 }
+                                    font.family: Config.ControlConfig.fontNerd
                                     color: Config.ThemeConfig.colors.text
                                     selectByMouse: true
                                     text: root.currentHex
@@ -598,7 +647,8 @@ Item {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: root.rgbText(root.currentHex) + "   " + root.hsvText()
-                            font.pixelSize: 8
+                            font.pixelSize: Config.ControlConfig.fontSmall
+                            font.features: { "tnum": 1 }
                             font.family: Config.ControlConfig.fontNerd
                             color: Config.ThemeConfig.colors.textDim
                             elide: Text.ElideRight
@@ -616,7 +666,7 @@ Item {
                             Layout.minimumWidth: 0
                             text: ratio.toFixed(1) + ":1 " + (isBackground ? "for text on it" : "on the background")
                                   + "   " + ThemeCore.contrastLabel(ratio)
-                            font.pixelSize: 8
+                            font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.family: Config.SettingsConfig.fontFamily
                             color: Config.ThemeConfig.colors.text
                             elide: Text.ElideRight
@@ -625,7 +675,7 @@ Item {
                         Text {
                             visible: root.currentHex !== root.committedHex
                             text: "DRAFT - not applied yet"
-                            font.pixelSize: 8
+                            font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.family: Config.SettingsConfig.fontFamily
                             color: Config.ThemeConfig.colors.textDim
                             elide: Text.ElideRight
@@ -656,15 +706,16 @@ Item {
             }
 
             // Live Ghostty preview. Real prompt, real ANSI roles - no made-up log
-            // lines.
+            // lines. A hairline group: no fill, one 1 px edge.
             Rectangle {
                 id: preview
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: Config.ThemeConfig.colors.background
+                color: "transparent"
                 border.width: 1
                 border.color: Config.ThemeConfig.colors.border
+                radius: 0
 
                 // ANSI 0-15, read back from the block Ghostty is given.
                 readonly property var palette: {
@@ -717,7 +768,7 @@ Item {
 
                         Text {
                             text: "GHOSTTY PREVIEW"
-                            font.pixelSize: 8
+                            font.pixelSize: Config.SettingsConfig.fontSizeLabel
                             font.bold: true
                             font.letterSpacing: 1
                             font.family: Config.SettingsConfig.fontFamily
@@ -733,7 +784,7 @@ Item {
                             color: !preview.ghosttyState ? Config.ThemeConfig.colors.textDim
                                    : synced ? Config.ThemeConfig.colors.success
                                             : Config.ThemeConfig.colors.warning
-                            font.pixelSize: 7
+                            font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.bold: true
                             font.letterSpacing: 1
                             font.family: Config.SettingsConfig.fontFamily
@@ -746,39 +797,44 @@ Item {
                         spacing: 0
 
                         Text {
+                            id: promptText
+
                             text: preview.prompt
-                            font.pixelSize: 9
+                            font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.family: Config.ControlConfig.fontNerd
                             color: Config.ThemeConfig.colors.success
                         }
                         Text {
                             text: ":~ "
-                            font.pixelSize: 9
+                            font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.family: Config.ControlConfig.fontNerd
                             color: Config.ThemeConfig.colors.info
                         }
                         Text {
                             text: " $"
-                            font.pixelSize: 9
+                            font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.family: Config.ControlConfig.fontNerd
                             color: Config.ThemeConfig.colors.text
                         }
-                        // Blinking cursor
+                        // Blinking cursor: one cell of the prompt's line.
                         Rectangle {
                             width: 7
-                            height: 12
+                            height: promptText.implicitHeight
                             color: Config.ThemeConfig.colors.text
                             opacity: cursorBlink.on ? 1 : 0
                         }
 
+                        // The page's one loop. It runs only while the editor is
+                        // on screen (not on another tab) AND the window is
+                        // shown; a hidden page or window never wakes for it.
                         Timer {
                             id: cursorBlink
 
-                            property bool on: false
+                            property bool on: true   // steady and visible whenever the blink is not running
 
                             interval: 530
                             repeat: true
-                            running: preview.visible
+                            running: root.onScreen && root.activeFocus && Config.SharedState.dashboardVisible
                             onTriggered: cursorBlink.on = !cursorBlink.on
                         }
                     }
@@ -790,7 +846,7 @@ Item {
 
                         Text {
                             text: "ANSI 0-15"
-                            font.pixelSize: 7
+                            font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.letterSpacing: 1
                             font.family: Config.SettingsConfig.fontFamily
                             color: Config.ThemeConfig.colors.textDim
@@ -799,9 +855,11 @@ Item {
                         Repeater {
                             model: 16
 
-                            Rectangle {
-                                width: 18
+                            // Small square swatch chips, one hex digit each.
+                            delegate: Rectangle {
+                                width: 16
                                 height: 16
+                                radius: 0
                                 color: preview.palette[index] || "#000000"
                                 border.width: 1
                                 border.color: Config.ThemeConfig.colors.outline
@@ -809,7 +867,7 @@ Item {
                                 Text {
                                     anchors.centerIn: parent
                                     text: "0123456789ABCDEF".charAt(index)
-                                    font.pixelSize: 7
+                                    font.pixelSize: Config.ControlConfig.fontSmall
                                     font.family: Config.ControlConfig.fontNerd
                                     color: root.contrastColor(parent.color.toString())
                                 }
@@ -834,13 +892,14 @@ Item {
                                 Rectangle {
                                     width: 10
                                     height: 10
+                                    radius: 0
                                     color: Config.ThemeConfig.colors[modelData]
                                     border.width: 1
                                     border.color: Config.ThemeConfig.colors.outline
                                 }
                                 Text {
                                     text: modelData === "textDim" ? "TEXT DIM" : modelData.toUpperCase()
-                                    font.pixelSize: 8
+                                    font.pixelSize: Config.ControlConfig.fontSmall
                                     font.family: Config.ControlConfig.fontNerd
                                     color: Config.ThemeConfig.colors.textDim
                                 }

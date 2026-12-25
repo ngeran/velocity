@@ -14,6 +14,12 @@
 //
 // Cards are ThemePresetCard, the editor is ManualThemeEditor. Every colour here
 // follows the active theme (Config.ThemeConfig.colors).
+//
+// Type is the one scale (Config.SettingsConfig.fontSize*): words in the word
+// face, numbers in the value face (Config.ControlConfig.fontNerd, tabular),
+// labels in capitals with 1 px tracking. The one loop on the page - the
+// terminal preview's cursor - runs only while the page is on screen and the
+// window is shown.
 import QtQuick
 import QtQuick.Layouts
 import "../config" as Config
@@ -129,17 +135,18 @@ Item {
         function focusInput() { input.forceActiveFocus() }
         // The height of a BarButton, so a dock row shares one baseline.
         implicitHeight: 22
-        color: Config.ThemeConfig.colors.background
+        // A hairline field: no fill, one 1 px edge (`accent` while focused).
+        color: "transparent"
         border.width: 1
         border.color: input.activeFocus ? Config.ThemeConfig.colors.accent
                                         : Config.ThemeConfig.colors.outline
         TextInput {
             id: input
             anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
+            anchors.leftMargin: Config.Tokens.spacingSm
+            anchors.rightMargin: Config.Tokens.spacingSm
             color: Config.ThemeConfig.colors.text
-            font.pixelSize: 9
+            font.pixelSize: Config.SettingsConfig.fontSizeLabel
             font.family: Config.SettingsConfig.fontFamily
             selectByMouse: true
             clip: true
@@ -148,48 +155,20 @@ Item {
         }
         Text {
             anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
+            anchors.leftMargin: Config.Tokens.spacingSm
+            anchors.rightMargin: Config.Tokens.spacingSm
             verticalAlignment: Text.AlignVCenter
             visible: input.text === "" && !input.activeFocus
             text: field.placeholder
-            font.pixelSize: 9
+            font.pixelSize: Config.SettingsConfig.fontSizeLabel
             font.family: Config.SettingsConfig.fontFamily
             color: Config.ThemeConfig.colors.textDim
             elide: Text.ElideRight
         }
     }
 
-    // One segment of a segmented control (CURATED | CUSTOM, JSON | BASE16 | ...).
-    component SegTab: Rectangle {
-        id: tab
-        property string label: ""
-        property bool selected: false
-        signal activated()
-        implicitWidth: tabText.implicitWidth + 16
-        implicitHeight: 20
-        color: tab.selected ? Qt.alpha(Config.ThemeConfig.colors.accent, 0.12) : "transparent"
-        border.width: 1
-        border.color: tab.selected ? Config.ThemeConfig.colors.accent
-                                   : Config.ThemeConfig.colors.outline
-        Text {
-            id: tabText
-            anchors.centerIn: parent
-            text: tab.label
-            font.pixelSize: 8
-            font.bold: true
-            font.letterSpacing: 1
-            font.family: Config.SettingsConfig.fontFamily
-            color: tab.selected ? Config.ThemeConfig.colors.text
-                                : Config.ThemeConfig.colors.textDim
-        }
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: tab.activated()
-        }
-    }
+    // Segment tabs are Components.ControlSeg: square, 20 px, selected = accent
+    // edge + tint(accent, 0.12), hover and press in the text washes.
 
     // The dashed "+ CREATE PRESET" row that ends the custom list.
     component CreateCard: Rectangle {
@@ -198,7 +177,11 @@ Item {
         // Repainted when the theme changes colour under it.
         property color dash: Config.ThemeConfig.colors.outlineVariant
         implicitHeight: 40
-        color: "transparent"
+        // No edge of its own (the dash is the edge); the washes are the row's.
+        color: createMouse.pressed ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.10)
+             : createMouse.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+                                         : "transparent"
+        Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
         Canvas {
             id: canvas
             anchors.fill: parent
@@ -217,7 +200,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: "+ CREATE PRESET"
-            font.pixelSize: 8
+            font.pixelSize: Config.SettingsConfig.fontSizeSmall
             font.bold: true
             font.letterSpacing: 1
             font.family: Config.SettingsConfig.fontFamily
@@ -250,26 +233,38 @@ Item {
         spacing: 8
 
         // ---- header strip: the three switches, then the palette itself ----
+        // As tall as a toggle (20 px) between two 8 px insets, so the labels,
+        // the switches and the swatch bars all fit: with a 12 px inset the
+        // row inside was 8 px tall and the structural bars had no height.
+        // The fill is the documented exception (DESIGN.md "The Theme Is the
+        // Palette"): pure black under every theme.
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
-            color: "#000000"
+            Layout.preferredHeight: Config.Tokens.spacingSm * 2 + 20
+            color: Config.ThemeConfig.colors.background
 
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 14
+                anchors.leftMargin: Config.Tokens.spacingMd
+                anchors.rightMargin: Config.Tokens.spacingMd
+                anchors.topMargin: Config.Tokens.spacingSm
+                anchors.bottomMargin: Config.Tokens.spacingSm
+                spacing: Config.Tokens.spacingLg
 
+                // Label + switch, 4 px apart. The row is 20 px tall: the label
+                // keeps its own height and centres against the switch.
                 RowLayout {
-                    spacing: 6
+                    spacing: Config.Tokens.spacingXs
+
                     Text {
                         text: "OLED SAFE"
-                        font.pixelSize: 9
+                        font.pixelSize: Config.SettingsConfig.fontSizeLabel
                         font.bold: true
                         font.letterSpacing: 1
                         font.family: Config.SettingsConfig.fontFamily
                         color: root.oledClampEnabled ? Config.ThemeConfig.colors.text
                                                      : Config.ThemeConfig.colors.textDim
+                        Layout.alignment: Qt.AlignVCenter
                     }
                     Toggle {
                         checked: root.oledClampEnabled
@@ -277,15 +272,17 @@ Item {
                     }
                 }
                 RowLayout {
-                    spacing: 6
+                    spacing: Config.Tokens.spacingXs
+
                     Text {
                         text: "FOLLOW WALLPAPER"
-                        font.pixelSize: 9
+                        font.pixelSize: Config.SettingsConfig.fontSizeLabel
                         font.bold: true
                         font.letterSpacing: 1
                         font.family: Config.SettingsConfig.fontFamily
                         color: root.followWallpaper ? Config.ThemeConfig.colors.text
                                                     : Config.ThemeConfig.colors.textDim
+                        Layout.alignment: Qt.AlignVCenter
                     }
                     Toggle {
                         checked: root.followWallpaper
@@ -294,15 +291,17 @@ Item {
                     }
                 }
                 RowLayout {
-                    spacing: 6
+                    spacing: Config.Tokens.spacingXs
+
                     Text {
                         text: "HOVER PREVIEW"
-                        font.pixelSize: 9
+                        font.pixelSize: Config.SettingsConfig.fontSizeLabel
                         font.bold: true
                         font.letterSpacing: 1
                         font.family: Config.SettingsConfig.fontFamily
                         color: root.hoverPreviewEnabled ? Config.ThemeConfig.colors.text
                                                         : Config.ThemeConfig.colors.textDim
+                        Layout.alignment: Qt.AlignVCenter
                     }
                     Toggle {
                         checked: root.hoverPreviewEnabled
@@ -320,12 +319,16 @@ Item {
                 }
 
                 Text {
+                    // Yields first when the strip is narrow; the bars follow.
                     text: "MASTER SWATCHES"
-                    font.pixelSize: 7
+                    font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     font.bold: true
                     font.letterSpacing: 1
                     font.family: Config.SettingsConfig.fontFamily
                     color: Config.ThemeConfig.colors.textDim
+                    elide: Text.ElideRight
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.minimumWidth: 0
                 }
 
                 // A plain Item, not a nested layout: bars are placed by hand.
@@ -361,9 +364,9 @@ Item {
             Layout.fillWidth: true
             visible: Services.ThemeService.syncerFailureSummary.length > 0
             text: "APP SYNC FAILED: " + Services.ThemeService.syncerFailureSummary
-            font.pixelSize: 8
+            font.pixelSize: Config.SettingsConfig.fontSizeSmall
             font.bold: true
-            font.letterSpacing: 0.5
+            font.letterSpacing: 1
             font.family: Config.SettingsConfig.fontFamily
             color: Config.ThemeConfig.colors.error
             elide: Text.ElideRight
@@ -394,34 +397,43 @@ Item {
                     Layout.fillWidth: true
                     spacing: 4
 
-                    SegTab {
-                        label: "CURATED (" + root.extendedThemes.length + ")"
-                        selected: root.presetTab === "curated"
-                        onActivated: {
+                    // CURATED | CUSTOM. The current list is the selected segment:
+                    // accent edge + tint(accent, 0.12) (ControlSeg).
+                    Components.ControlSeg {
+                        text: "CURATED (" + root.extendedThemes.length + ")"
+                        active: root.presetTab === "curated"
+                        Layout.alignment: Qt.AlignVCenter
+                        onChosen: {
                             root.presetTab = "curated"
                             Services.ThemeService.endPreview()
                         }
                     }
-                    SegTab {
-                        label: "CUSTOM (" + root.customCards.length + ")"
-                        selected: root.presetTab === "custom"
-                        onActivated: {
+                    Components.ControlSeg {
+                        text: "CUSTOM (" + root.customCards.length + ")"
+                        active: root.presetTab === "custom"
+                        Layout.alignment: Qt.AlignVCenter
+                        onChosen: {
                             root.presetTab = "custom"
                             Services.ThemeService.endPreview()
                         }
                     }
-                    Item { Layout.fillWidth: true }
+                    // The count is a fact in the value face. It takes the rest of
+                    // the row, right-aligned, and elides before it ever pushes.
                     Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: root.presetTab === "curated"
                               ? root.extendedThemes.length + " PRESETS"
                               : (Services.ThemeService.customThemes || []).length + " SAVED"
                                 + (root.folderOnlyCount > 0
                                    ? " + " + root.folderOnlyCount + " IN FOLDER" : "")
-                        font.pixelSize: 8
+                        font.pixelSize: Config.ControlConfig.fontSmall
                         font.letterSpacing: 1
-                        font.family: Config.SettingsConfig.fontFamily
+                        font.features: { "tnum": 1 }
+                        font.family: Config.ControlConfig.fontNerd
                         color: Config.ThemeConfig.colors.textDim
                         elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignRight
                     }
                 }
 
@@ -503,7 +515,7 @@ Item {
                         anchors.centerIn: parent
                         visible: root.presetTab === "custom" && root.customCards.length === 0
                         text: "// none saved yet - edit the matrix, then SAVE"
-                        font.pixelSize: 8
+                        font.pixelSize: Config.SettingsConfig.fontSizeSmall
                         font.family: Config.SettingsConfig.fontFamily
                         color: Config.ThemeConfig.colors.textDim
                     }
@@ -571,21 +583,24 @@ Item {
 
                                 Text {
                                     text: "THEME DOCK"
-                                    font.pixelSize: 11
+                                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
                                     font.bold: true
                                     font.letterSpacing: 1
                                     font.family: Config.SettingsConfig.fontFamily
                                     color: Config.ThemeConfig.colors.text
+                                    Layout.alignment: Qt.AlignVCenter
                                 }
+                                // JSON | BASE16 | TOML | GHOSTTY, one ControlSeg each.
                                 Repeater {
                                     model: [{ k: "json", label: "JSON" },
                                             { k: "base16", label: "BASE16" },
                                             { k: "toml", label: "TOML" },
                                             { k: "ghostty", label: "GHOSTTY" }]
-                                    SegTab {
-                                        label: modelData.label
-                                        selected: dock.exportFmt === modelData.k
-                                        onActivated: dock.exportFmt = modelData.k
+                                    delegate: Components.ControlSeg {
+                                        text: modelData.label
+                                        active: dock.exportFmt === modelData.k
+                                        Layout.alignment: Qt.AlignVCenter
+                                        onChosen: dock.exportFmt = modelData.k
                                     }
                                 }
                                 Item { Layout.fillWidth: true }
@@ -671,7 +686,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: Services.ThemeService.omarchyHint
-                                font.pixelSize: 8
+                                font.pixelSize: Config.SettingsConfig.fontSizeSmall
                                 font.family: Config.SettingsConfig.fontFamily
                                 color: Config.ThemeConfig.colors.textDim
                                 elide: Text.ElideRight
@@ -685,7 +700,7 @@ Item {
                                 text: Services.ThemeService.portError !== ""
                                       ? Services.ThemeService.portError
                                       : Services.ThemeService.portStatus
-                                font.pixelSize: 8
+                                font.pixelSize: Config.SettingsConfig.fontSizeSmall
                                 font.family: Config.SettingsConfig.fontFamily
                                 color: Services.ThemeService.portError !== ""
                                        ? Config.ThemeConfig.colors.error

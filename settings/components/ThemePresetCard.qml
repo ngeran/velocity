@@ -3,6 +3,23 @@
 // One row of the Theme page's presets column: a theme, how legible it is, and
 // what can be done with it. Curated, custom and Omarchy folder themes all use
 // this card; the caller decides which actions to offer.
+//
+// Look: the hairline group (radius 0, no fill, one 1 px edge - `border` at
+// rest, `accent` while that theme is the active one). No fill is ever bright
+// and static: the active card is marked by its accent edge and a
+// tint(accent, 0.12) wash, hover and press by the text washes, each over
+// MotionConfig.snap.
+//
+// PUBLIC API:
+//   themeName       the name shown
+//   isActive        the theme that is live: accent edge, wash, ACTIVE chip
+//   paletteOverride the palette shown (null = look the name up)
+//   showActions     adds EDIT and DEL beside CLONE
+//   sourceTag       a neutral chip naming where the theme comes from
+//   cardWidth       row width; cardHeight the height floor (the content may
+//                   need more: it is never squeezed)
+//   signals         clicked, editClicked, deleteClicked, cloneClicked,
+//                   previewEntered, previewExited (hover preview)
 // =============================================================================
 
 import QtQuick
@@ -72,15 +89,24 @@ Rectangle {
     ]
 
     // ── CARD ──────────────────────────────────────────────────────────────────
+    // As tall as the content needs; `cardHeight` (72 px) is the floor.
+    readonly property color washHover: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+    readonly property color washPress: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.10)
+    readonly property color washActive: Config.ThemeConfig.tint(Config.ThemeConfig.colors.accent, 0.12)
+
     implicitWidth: cardWidth
-    implicitHeight: cardHeight
+    implicitHeight: Math.max(root.cardHeight, content.implicitHeight + 16)
     // The chrome follows the ACTIVE theme; only the strip shows the preset.
-    color: press.containsMouse ? Config.ThemeConfig.colors.surfaceVariant
-                              : Config.ThemeConfig.colors.background
+    // One wash at a time: pressed over hover over the active card's own.
+    color: press.pressed ? root.washPress
+         : press.containsMouse ? root.washHover
+                               : (root.isActive ? root.washActive : "transparent")
     border.color: root.isActive ? Config.ThemeConfig.colors.accent
                                 : Config.ThemeConfig.colors.border
     border.width: 1
     radius: 0
+
+    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
 
     // ── INTERACTION ───────────────────────────────────────────────────────────
     // No focus/Keys handling: cards once took focus and the last one drew a
@@ -97,18 +123,9 @@ Rectangle {
         onExited: root.previewExited()
     }
 
-    Rectangle {
-        anchors.fill: parent
-        radius: 0
-        color: Config.ThemeConfig.colors.primary
-        opacity: press.pressed ? 0.04 : (press.containsMouse ? 0.02 : 0.0)
-
-        Behavior on opacity {
-            NumberAnimation { duration: Config.MotionConfig.animDurationFast; easing.type: Easing.OutQuad }
-        }
-    }
-
     ColumnLayout {
+        id: content
+
         anchors {
             fill: parent
             leftMargin: 10
@@ -125,9 +142,11 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.alignment: Qt.AlignVCenter
                 text: root.themeName
                 font.family: root.fUi
-                font.pixelSize: 10
+                font.pixelSize: Config.SettingsConfig.fontSizeLabel
                 font.bold: root.isActive
                 color: Config.ThemeConfig.colors.text
                 elide: Text.ElideRight
@@ -139,11 +158,13 @@ Rectangle {
                 Repeater {
                     model: root.chips
 
+                    // A verdict in a box: square, no fill, 1 px edge, a
+                    // capital at the small word size (never below the floor).
                     delegate: Rectangle {
                         readonly property var chip: modelData
 
                         width: chipText.implicitWidth + 8
-                        height: 12
+                        height: chipText.implicitHeight + 4
                         radius: 0
                         color: "transparent"
                         border.width: 1
@@ -155,7 +176,7 @@ Rectangle {
                             anchors.centerIn: parent
                             text: chip.label
                             font.family: root.fUi
-                            font.pixelSize: 7
+                            font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             font.bold: true
                             font.letterSpacing: 1
                             color: chip.fg
@@ -209,10 +230,13 @@ Rectangle {
 
             Item { Layout.fillWidth: true }
 
+            // The measured contrast: a value, in the value face.
             Text {
+                Layout.alignment: Qt.AlignVCenter
                 text: root.textContrast.toFixed(1) + ":1"
                 font.family: root.fMono
-                font.pixelSize: 8
+                font.pixelSize: Config.ControlConfig.fontSmall
+                font.features: { "tnum": 1 }
                 color: Config.ThemeConfig.colors.textDim
             }
         }
