@@ -105,15 +105,18 @@ Item {
     }
 
     // ── content: one fixed pane per section ─────────────────────────────
-    // The page manages its own padding (the registry's inset is 0): under the
-    // segment row on compact screens, flush to the margin elsewhere.
+    // This frame is FLUSH (review 7): every pane below carries the page's
+    // one 16 px padding itself (`anchors.margins: space4`), as the CONTROL
+    // body sits inside a single spacingLg layer. A margin here doubled the
+    // pane padding. Under the segment row on compact screens the pane starts
+    // spacingSm below it.
     Item {
         anchors.left: parent.left
         anchors.top: sectionRow.visible ? sectionRow.bottom : parent.top
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: Config.Tokens.spacingLg
-        anchors.topMargin: sectionRow.visible ? Config.Tokens.spacingSm : Config.Tokens.spacingLg
+        anchors.margins: 0
+        anchors.topMargin: sectionRow.visible ? Config.Tokens.spacingSm : 0
 
         // "✓ APPLIED" toast — pulses briefly after every save
         Rectangle {

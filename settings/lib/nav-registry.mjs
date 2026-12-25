@@ -100,8 +100,9 @@ const TABS = [
 ]
 
 // ---------------------------------------------------------------------------
-// SETTINGS sub-pages (06.1 … 06.6) — owned here; SettingsModule's rail reads
-// this list. Shape { key, label, icon } like ControlConfig.sections.
+// SETTINGS sub-pages (06.1 … 06.6) — owned here. Read by the index's sub-rows
+// (SidebarNav) and by SettingsModule's compact ControlSeg row; the page's own
+// rail is gone since S18a. Shape { key, label, icon } like ControlConfig.sections.
 // ---------------------------------------------------------------------------
 export const SETTINGS_SECTIONS = [
     { key: "appearance",    label: "APPEARANCE",    icon: "\uDB80\uDC2F" },
