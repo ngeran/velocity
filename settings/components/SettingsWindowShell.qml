@@ -92,7 +92,14 @@ Item {
     // (property injection, Omarchy's fix for the same relative-import trap)
     // puts it on the instance the services actually read.
     property bool windowShown: false
-    onWindowShownChanged: Config.SharedState.dashboardVisible = windowShown
+    // The palette belongs to a shown card. A hide with a query standing
+    // (hotkey, backdrop click, workspace switch) closes it, so the card never
+    // comes back with a stale query and its tree replaced (review 10).
+    onWindowShownChanged: {
+        Config.SharedState.dashboardVisible = windowShown
+        if (!windowShown && searchPalette && searchPalette.open)
+            searchPalette.closePalette()
+    }
 
     Component.onCompleted: {
         Services.SearchIndex.activated.connect(root._navigate)
@@ -786,8 +793,12 @@ Item {
 
         // Input-solid: a click on the block's own blank space is not
         // click-away. Declared first, so it stays under the rows and input.
+        // It takes hover too: the index's own click target (a hand cursor)
+        // sits under the block and must not show through it (review 10).
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.ArrowCursor
         }
 
         ColumnLayout {

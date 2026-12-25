@@ -304,7 +304,8 @@ Rectangle {
                 }
             }
 
-            // One click target for both modes: it opens the floating palette.
+            // One click target for both modes: the palette opens in place at
+            // index widths and floats when compact.
             MouseArea {
                 id: searchArea
                 x: sidebarRoot.compact ? (parent.width - width) / 2 : 0
