@@ -29,8 +29,8 @@
 // current section carries the same wash and accent numeral as the current
 // row. A leaf click emits subSelected(tabIndex, key): the shell routes it
 // down the section's own opening path. Which folders open is one table
-// (_subRowTabs below) — CONTROL since S10a; S18a adds SETTINGS there when it
-// retires that page's rail. The compact rail has room for numerals only — it
+// (_subRowTabs below): CONTROL since S10a, SETTINGS since S18a. The compact
+// rail has room for numerals only — it
 // never opens a folder (compact screens switch sections through an in-page
 // segment row). The search field is still a click target that opens the
 // floating palette: the input moves in-index with S19b, and until then the
@@ -78,14 +78,14 @@ Rectangle {
     // order and labels the old literal here carried.
     readonly property var tabModel: sidebarRoot.registry
 
-    // FOLDERS THAT OPEN — the switch a step flips when a page retires its own
-    // rail. Keyed by tab key; the value names the SharedState property that
-    // page writes for its current sub-page (the leaf that gets the wash and
-    // the accent numeral). CONTROL since S10a. S18a adds SETTINGS with one
-    // line here, once SettingsModule publishes its section; until then that
-    // folder keeps its rail and shows only its sub-page count.
+    // FOLDERS THAT OPEN — flipped when a page retires its own rail. Keyed by
+    // tab key; the value names the SharedState property that page writes for
+    // its current sub-page (the leaf that gets the wash and the accent
+    // numeral). CONTROL since S10a, SETTINGS since S18a. A folder that is not
+    // listed keeps its own rail and shows only its sub-page count.
     readonly property var _subRowTabs: ({
-        control: "controlSection"
+        control: "controlSection",
+        settings: "settingsSection"
     })
 
     // The sub-page a folder marks current ("" = none): the state its page

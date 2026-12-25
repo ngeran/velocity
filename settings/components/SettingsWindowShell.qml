@@ -10,8 +10,9 @@
 //   below — the IPC contract is unchanged.)
 //   The pages are slots in one Repeater over that registry, keyed by tab
 //   key; pageItem(key) is the handle to a loaded page.
-//   A folder's sub-pages are rows of the index (04.1 … 04.5). A sub-row click
-//   arrives as navBar.subSelected and runs through openControlTab(section).
+//   A folder's sub-pages are rows of the index (04.1 … 04.5, 06.1 … 06.6). A
+//   sub-row click arrives as navBar.subSelected and runs through the folder's
+//   own opening path: openControlTab(section) or openSettingsSection(section).
 //
 // PURPOSE:
 //   Main container for all tabs. Delegates tab-0 (System Info — the
@@ -311,8 +312,8 @@ Item {
         }
     }
 
-    // Open the Settings tab pinned to a rail section (H3 jump links, e.g.
-    // Display's read-only auto-blank row → Idle & Lock). Same lazy-tab idiom
+    // Open the Settings tab pinned to a sub-page: an index sub-row (06.x,
+    // since S18a) or an H3 jump link. Same lazy-tab idiom
     // as openControlTab: openSettingsTab marks the tab visited, which loads
     // the settings page synchronously — the guard covers the unfound key.
     function openSettingsSection(section) {
@@ -387,7 +388,9 @@ Item {
         // so the lazy page, visitedTabs and the section nudge all run once.
         onSubSelected: function(tabIndex, subKey) {
             var entry = root.navRegistry[tabIndex]
-            if (entry && entry.key === "control") root.openControlTab(subKey)
+            if (!entry) return
+            if (entry.key === "control") root.openControlTab(subKey)
+            else if (entry.key === "settings") root.openSettingsSection(subKey)
         }
         onSearchRequested: searchPalette.openPalette()
     }
@@ -409,12 +412,13 @@ Item {
         onTriggered: root.now = new Date()
     }
 
-    // The sub-page the masthead names after the tab ("04.3"). CONTROL
-    // publishes it on SharedState; SETTINGS publishes its own the same way
-    // when its sub-rows arrive (S18a).
-    readonly property string currentSubKey: root.currentTabKey === "control"
-        ? (Config.SharedState.controlSection || "")
-        : ""
+    // The sub-page the masthead names after the tab ("04.3", "06.2"). Each
+    // folder page publishes it on SharedState: CONTROL's controlSection since
+    // S10a, SETTINGS' settingsSection since S18a.
+    readonly property string currentSubKey:
+        root.currentTabKey === "control"  ? (Config.SharedState.controlSection || "")
+      : root.currentTabKey === "settings" ? (Config.SharedState.settingsSection || "")
+      : ""
 
     // The page in the current slot, and where it is scrolled to (0..1). A
     // page that scrolls publishes `scrollProgress` (SYS INFO does); a page
@@ -524,9 +528,10 @@ Item {
             Components.LogsTab { anchors.fill: parent }
         }
 
-        // TAB 6: SETTINGS (rail + fixed panes — SettingsModule, the one page
-        // that still carries a section rail. Extracted from the former inline
-        // scrolling block. Settings are managed by SettingsConfigService and persisted on every change.)
+        // TAB 6: SETTINGS (one pane of fixed sub-panes — SettingsModule; its
+        // sections are index sub-rows since S18a, it carries no rail. Extracted
+        // from the former inline scrolling block. Settings are managed by
+        // SettingsConfigService and persisted on every change.)
         Component {
             id: settingsPage
             Components.SettingsModule {

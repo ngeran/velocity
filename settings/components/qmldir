@@ -14,7 +14,6 @@ HudChip 1.0 HudChip.qml
 LcdControllerPanel 1.0 LcdControllerPanel.qml
 ActiveWallpaperCard 1.0 ActiveWallpaperCard.qml
 ControlTab 1.0 ControlTab.qml
-ControlSectionNav 1.0 ControlSectionNav.qml
 TerminalBody 1.0 TerminalBody.qml
 WifiListView 1.0 WifiListView.qml
 BtDeviceListView 1.0 BtDeviceListView.qml

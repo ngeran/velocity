@@ -57,6 +57,12 @@ QtObject {
     // the Network section is actually on screen.
     property string controlSection:          ""
 
+    // Active SETTINGS sub-page ("appearance" | "desktop" | "bar" | …). Written
+    // by SettingsModule.onActiveChanged; the index (SidebarNav) reads it to
+    // mark the current 06.x leaf and the masthead names it. Nothing gates a
+    // poll on it.
+    property string settingsSection:         ""
+
     // =========================================================================
     // MUTATION HANDLERS
     // =========================================================================

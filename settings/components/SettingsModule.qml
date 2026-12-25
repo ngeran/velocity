@@ -1,9 +1,11 @@
 // =============================================================================
-// SettingsModule.qml — SETTINGS tab (rail + fixed panes, Shibumi viewport-fit)
+// SettingsModule.qml — SETTINGS page (06): one content pane, no rail of its own
 // =============================================================================
-// Same architecture as the Control and Core tabs: the shared ControlSectionNav (icon
-// chips, active dot, compact collapse) swaps one fixed pane per key. The
-// dense DESKTOP pane scrolls internally via ScrollColumn — it
+// Same architecture as the CONTROL page (ControlTab.qml): one pane swaps a
+// fixed sub-pane per key. Since S18a (Q8) the sections are switched in the
+// numbered index, not in a rail of this page's own — see WHERE THE SECTIONS
+// ARE SWITCHED at the end of this header. The
+// dense DESKTOP pane scrolls internally via ScrollColumn — it can
 // hold more rows than the smallest viewport (480px card floor) can fit;
 // unclipped they used to paint outside the settings window. Extracted from
 // SettingsWindowShell's inline ~730-line
@@ -17,6 +19,16 @@
 // joined in P4.9 too. The IDLE & LOCK pane was
 // removed in P3.9 — hypridle is omni-nix-owned (D9), its config is a read-only
 // HM symlink and the runtime template writer was already inert.)
+//
+// WHERE THE SECTIONS ARE SWITCHED (Q8 — one numbered tree, as on CONTROL):
+//   labeled index    the SETTINGS sub-rows (SidebarNav, 06.1 … 06.6). A click
+//                    there emits subSelected and SettingsWindowShell runs it
+//                    through openSettingsSection(section) — the path the search
+//                    palette (_navigate) and the H3 jump links already take —
+//                    which writes `active` from outside.
+//   compact screens  the index is a 64 px numeral rail, so a segment row at
+//                    the top of this page does the switch instead: one
+//                    ControlSeg per SETTINGS_SECTIONS entry.
 // =============================================================================
 
 import QtQuick
@@ -31,11 +43,18 @@ Item {
 
     onActiveChanged: {
         // The DESKTOP pane follows Hyprland instead of trusting the store —
-        // poll only while it is the pane on screen.
+        // poll only while it is the pane on screen. Then publish the sub-page:
+        // the index marks the current 06.x leaf and the masthead names it.
         Services.HyprSettingsService.watching = (active === "desktop")
+        Config.SharedState.settingsSection = active
     }
 
     property string active: "appearance"
+
+    // The sub-page's INITIAL value ("appearance") is set at construction — no
+    // change signal fires — so publish it here too, or the index shows no
+    // current leaf the first time the tab opens on the default section.
+    Component.onCompleted: Config.SharedState.settingsSection = root.active
 
     // SettingsWindowShell root — handed to the panes that jump tabs (the BAR
     // pane's PLUGINS › → CONTROL › plugins; TerminalBody.dash convention).
@@ -52,29 +71,49 @@ Item {
         }
     }
 
-    // Rail rows — the SETTINGS sub-pages of the nav registry (one table:
-    // settings/lib/nav-registry.mjs owns keys, labels and glyphs).
+    // The SETTINGS sub-pages of the nav registry (one table:
+    // settings/lib/nav-registry.mjs owns keys, labels and glyphs) — the model
+    // of the compact in-page segment row below. The index draws its own rows
+    // from the same table.
     readonly property var navItems: NavRegistry.SETTINGS_SECTIONS
 
-    // ── left rail — the SHARED ControlSectionNav (identical UX to Control / Core) ──
-    ControlSectionNav {
-        id: sideNav
+    // ── COMPACT: the in-page section row (the 64 px numeral rail cannot show
+    // sub-rows). Labeled widths do NOT get it: there the index carries the
+    // sections (06.1 … 06.6). By numbers: the six segments are ≈ 470 px in
+    // the 784 px of content the 880 px card floor leaves (880 − 64 − 2 × 16).
+    RowLayout {
+        id: sectionRow
+        visible: Config.UIScale.compact
         anchors.top: parent.top
-        anchors.bottom: parent.bottom
         anchors.left: parent.left
-        width: Config.UIScale.compact ? 56 : Config.ControlConfig.sidenavWidth
-        items: root.navItems
-        activeSection: root.active
-        onSectionSelected: function(key) { root.active = key }
+        anchors.right: parent.right
+        anchors.margins: Config.Tokens.spacingLg
+        spacing: Config.Tokens.spacingXs
+
+        Repeater {
+            model: root.navItems
+
+            delegate: ControlSeg {
+                readonly property string sectionKey: modelData.key
+                text: modelData.label
+                active: root.active === sectionKey
+                onChosen: root.active = sectionKey
+                Layout.alignment: Qt.AlignVCenter
+            }
+        }
+        Item { Layout.fillWidth: true }
     }
 
     // ── content: one fixed pane per section ─────────────────────────────
+    // The page manages its own padding (the registry's inset is 0): under the
+    // segment row on compact screens, flush to the margin elsewhere.
     Item {
-        anchors.left: sideNav.right
-        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.top: sectionRow.visible ? sectionRow.bottom : parent.top
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.leftMargin: Config.ControlConfig.space3
+        anchors.margins: Config.Tokens.spacingLg
+        anchors.topMargin: sectionRow.visible ? Config.Tokens.spacingSm : Config.Tokens.spacingLg
 
         // "✓ APPLIED" toast — pulses briefly after every save
         Rectangle {
