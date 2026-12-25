@@ -1,5 +1,6 @@
 // =============================================================================
 // BtDeviceRow.qml — one bluetooth device row (tactical HUD)
+// S11: type tokens, square corners, MotionConfig durations, glyphs escaped; behaviour unchanged.
 // =============================================================================
 // Reads `dev`: { mac, name, alias, icon, connected, paired, trusted,
 // battery(-1=unknown), rssi(0-100, 0=unknown) } from
@@ -51,18 +52,18 @@ Item {
     //    "microphone" must be tested before "phone" (both contain "phone"). ────
     readonly property string iconGlyph: {
         var i = (dev.icon || "").toLowerCase()
-        if (i.indexOf("mouse")      !== -1) return "󰍽"
-        if (i.indexOf("keyboard")   !== -1) return "󰌌"
-        if (i.indexOf("headset")    !== -1) return "󰋋"
-        if (i.indexOf("headphone")  !== -1) return "󰟌"
-        if (i.indexOf("audio-card") !== -1) return "󰓅"
-        if (i.indexOf("speaker")    !== -1) return "󰓃"
-        if (i.indexOf("microphone") !== -1) return "󰄰"
-        if (i.indexOf("phone")      !== -1) return "󰄞"
-        if (i.indexOf("camera")     !== -1) return "󰄜"
-        if (i.indexOf("gaming")     !== -1) return "󰊴"
-        if (i.indexOf("computer")   !== -1) return "󰢹"
-        return "󰂯"   // generic bluetooth glyph (fallback)
+        if (i.indexOf("mouse")      !== -1) return "\u{F037D}"
+        if (i.indexOf("keyboard")   !== -1) return "\u{F030C}"
+        if (i.indexOf("headset")    !== -1) return "\u{F02CB}"
+        if (i.indexOf("headphone")  !== -1) return "\u{F07CC}"
+        if (i.indexOf("audio-card") !== -1) return "\u{F04C5}"
+        if (i.indexOf("speaker")    !== -1) return "\u{F04C3}"
+        if (i.indexOf("microphone") !== -1) return "\u{F0130}"
+        if (i.indexOf("phone")      !== -1) return "\u{F011E}"
+        if (i.indexOf("camera")     !== -1) return "\u{F011C}"
+        if (i.indexOf("gaming")     !== -1) return "\u{F02B4}"
+        if (i.indexOf("computer")   !== -1) return "\u{F08B9}"
+        return "\u{F00AF}"   // generic bluetooth glyph (fallback)
     }
 
     // ── Signal metrics — lit-bar count + colour, derived from rssi (0-100) ────
@@ -106,12 +107,12 @@ Item {
     // ── Background tint by state (sage for connected — no accent flood) ───────
     Rectangle {
         anchors.fill: parent
-        radius: Config.ControlConfig.radiusSmall
+        radius: 0
         color: dev.connected ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.success, 0.06)
                : row.busy   ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.warning, 0.10)
                : ma.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.6)
                : "transparent"
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on color { ColorAnimation { duration: Config.MotionConfig.flap } }
     }
 
     // ── Content ─────────────────────────────────────────────────────────────────
@@ -125,13 +126,13 @@ Item {
         Rectangle {
             Layout.preferredWidth: 26; Layout.preferredHeight: 26
             Layout.alignment: Qt.AlignVCenter
-            radius: Config.ControlConfig.radiusPill
+            radius: 0
             color: dev.connected ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.success, 0.16)
                                  : Config.ThemeConfig.tint(Config.ThemeConfig.colors.surfaceContainer, 0.5)
             Text {
                 anchors.centerIn: parent
                 text: row.iconGlyph
-                font.family: Config.ControlConfig.fontNerd; font.pixelSize: 13
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeBody
                 color: dev.connected ? Config.ThemeConfig.colors.success
                                       : Config.ThemeConfig.colors.textDim
             }
@@ -145,7 +146,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: dev.name || dev.alias || dev.mac
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 11
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel
                 font.bold: dev.connected
                 color: row.busy ? Config.ThemeConfig.colors.warning
                                 : Config.ThemeConfig.colors.text
@@ -155,8 +156,8 @@ Item {
             Text {
                 Layout.fillWidth: true
                 visible: dev.connected && dev.battery >= 0
-                text: "Connected · " + dev.battery + "%"
-                font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                text: "Connected \u00B7 " + dev.battery + "%"
+                font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                 color: Config.ThemeConfig.colors.textDim
                 elide: Text.ElideRight
             }
@@ -165,7 +166,7 @@ Item {
                 Layout.fillWidth: true
                 visible: (dev.mac || "").length > 0 && (!dev.connected || dev.battery < 0)
                 text: dev.mac
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                 color: Config.ThemeConfig.colors.textDim
                 elide: Text.ElideRight
             }
@@ -194,7 +195,7 @@ Item {
                             width: 3; height: 3; radius: 1
                             color: index < row.litBeaconBars ? Config.ControlConfig.accent
                                                              : Config.ThemeConfig.colors.border
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on color { ColorAnimation { duration: Config.MotionConfig.flap } }
                         }
                     }
                 }
@@ -202,8 +203,8 @@ Item {
                     visible: dev.rssi > 0
                     // dBm = round(rssi/2) − 100; rssi 0-100 → -100..-50, so always
                     // negative — show the real minus sign (U+2212) for readability.
-                    text: "−" + Math.abs(Math.round(dev.rssi / 2) - 100) + " dBm"
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                    text: "\u2212" + Math.abs(Math.round(dev.rssi / 2) - 100) + " dBm"
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     color: Config.ThemeConfig.colors.textDim
                     elide: Text.ElideRight
                 }
@@ -223,17 +224,17 @@ Item {
                             Layout.preferredWidth: 3
                             Layout.preferredHeight: 4 + index * 2      // 4,6,8,10 — rising bars
                             Layout.alignment: Qt.AlignBottom           // shared baseline
-                            radius: 1
+                            radius: 0
                             color: index < row.litPairedBars ? row.barColor
                                                             : Config.ThemeConfig.colors.border
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on color { ColorAnimation { duration: Config.MotionConfig.flap } }
                         }
                     }
                 }
                 Text {
                     visible: dev.battery >= 0
                     text: "BAT " + dev.battery + "%"
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     color: dev.battery < 20 ? Config.ThemeConfig.colors.error
                                             : Config.ThemeConfig.colors.textDim
                     elide: Text.ElideRight
@@ -249,7 +250,7 @@ Item {
             Rectangle {
                 anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(70, stateLabel.implicitWidth + 14); height: 18
-                radius: Config.ControlConfig.radiusSmall
+                radius: 0
                 color: row.stateColored ? Config.ThemeConfig.tint(row.stateColor, 0.10)
                                         : "transparent"
                 border.color: row.stateColored ? row.stateColor
@@ -259,7 +260,7 @@ Item {
                     id: stateLabel
                     anchors.centerIn: parent; width: parent.width - 8
                     text: row.stateText
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                     color: row.stateColor
                     elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
                 }
@@ -275,15 +276,15 @@ Item {
                 visible: !row.busy
                 anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                 width: actionLabel.implicitWidth + 18; height: 24
-                radius: Config.ControlConfig.radiusPill
+                radius: 0
                 color: actionMA.containsMouse ? Config.ThemeConfig.tint(row.actionBorderColor, 0.16) : "transparent"
                 border.color: row.actionBorderColor; border.width: 1
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: Config.MotionConfig.flap } }
                 Text {
                     id: actionLabel
                     anchors.centerIn: parent
                     text: row.actionText
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                     color: row.actionBorderColor
                 }
                 MouseArea {
@@ -305,7 +306,7 @@ Item {
                 anchors.left: parent.left; anchors.leftMargin: 2
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.pairing ? "Pairing..." : "Connecting..."
-                font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true
+                font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true
                 color: Config.ThemeConfig.colors.warning
             }
         }
@@ -321,15 +322,15 @@ Item {
             Layout.alignment: Qt.AlignVCenter
 
             property bool forgetArmed: false
-            Behavior on Layout.preferredWidth { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+            Behavior on Layout.preferredWidth { NumberAnimation { duration: Config.MotionConfig.flap; easing.type: Easing.OutCubic } }
 
             Timer { id: disarmTimer; interval: 3000; onTriggered: forgetBtn.forgetArmed = false }
 
             Text {
                 anchors.centerIn: parent
                 visible: dev.paired && ma.containsMouse && !row.busy
-                text: forgetBtn.forgetArmed ? "SURE?" : "×"
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: forgetBtn.forgetArmed ? 9 : 14
+                text: forgetBtn.forgetArmed ? "SURE?" : "\u00D7"
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: forgetBtn.forgetArmed ? Config.ControlConfig.fontSmall : Config.SettingsConfig.fontSizeBody
                 font.bold: true
                 color: forgetBtn.forgetArmed ? Config.ThemeConfig.colors.error : Config.ThemeConfig.colors.textDim
             }

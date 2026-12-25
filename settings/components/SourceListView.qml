@@ -1,5 +1,6 @@
 // =============================================================================
 // SourceListView.qml — AUDIO input card (viewport-fit, NO SCROLLING)
+// S11: type tokens, square corners, MotionConfig durations, glyphs escaped; behaviour unchanged.
 // =============================================================================
 // The INPUT DEVICES card. Instantiated by SinkListView inside the audio
 // body's left column — sizes itself to the space it is given (fills the
@@ -43,13 +44,13 @@ Card { variant: "settings";
             spacing: 6
             Text {
                 text: "INPUT DEVICES"
-                font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.0
+                font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 1.0
                 color: Config.ThemeConfig.colors.text
             }
             Text {
                 text: Services.HostBridge.audio.sources.length > 0
                       ? (view.visibleCount + " / " + Services.HostBridge.audio.sources.length) : "0"
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                 color: view.visibleCount < Services.HostBridge.audio.sources.length
                        ? Config.ThemeConfig.colors.warning : Config.ThemeConfig.colors.secondary
             }
@@ -63,10 +64,10 @@ Card { variant: "settings";
             spacing: 8
             Item { Layout.preferredWidth: 20 }
             Item { Layout.preferredWidth: 12 }
-            Text { text: "NAME";  Layout.fillWidth: true;    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
-            Text { text: "LEVEL"; Layout.preferredWidth: 120; font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+            Text { text: "NAME";  Layout.fillWidth: true;    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+            Text { text: "LEVEL"; Layout.preferredWidth: 120; font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
             Item { Layout.preferredWidth: 32 }
-            Text { text: "MUTE";  Layout.preferredWidth: 30;  font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+            Text { text: "MUTE";  Layout.preferredWidth: 30;  font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Config.ThemeConfig.colors.outlineVariant }
 
@@ -94,7 +95,7 @@ Card { variant: "settings";
                 anchors.centerIn: parent
                 visible: Services.HostBridge.audio.sources.length === 0
                 text: "// no input sources"
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                 color: Config.ThemeConfig.colors.textDim
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -105,7 +106,7 @@ Card { variant: "settings";
             visible: view.visibleCount < Services.HostBridge.audio.sources.length
             Layout.leftMargin: 10; Layout.rightMargin: 10; Layout.bottomMargin: 2
             text: "+ " + (Services.HostBridge.audio.sources.length - view.visibleCount) + " more inputs hidden"
-            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
             color: Config.ThemeConfig.colors.textDim
             elide: Text.ElideRight
         }

@@ -1,5 +1,6 @@
 // =============================================================================
 // AudioDeviceRow.qml — Unified audio device/stream row (parametric)
+// S11: type tokens, square corners, MotionConfig durations, glyphs escaped; behaviour unchanged.
 // =============================================================================
 // Replaces SinkRow + SourceRow + SinkInputRow (95% dup). Supports:
 //   • deviceType: "sink" | "source" | "stream"
@@ -30,15 +31,15 @@ Item {
     readonly property bool isDefault: !isStream && device.isDefault
 
     // ── Glyph map by type ───────────────────────────────────────────────────────
-    readonly property string glyph: isStream ? "•" : (deviceType === "source" ? "󰝰" : "󰕾")
-    readonly property string muteGlyph: device.mute ? "󰝟" : (isStream ? "󰕾" : (deviceType === "source" ? "󰝰" : "󰕾"))
+    readonly property string glyph: isStream ? "\u2022" : (deviceType === "source" ? "\u{F0770}" : "\u{F057E}")
+    readonly property string muteGlyph: device.mute ? "\u{F075F}" : (isStream ? "\u{F057E}" : (deviceType === "source" ? "\u{F0770}" : "\u{F057E}"))
 
     // ── Background tint by state ──────────────────────────────────────────────
     Rectangle {
         anchors.fill: parent
-        radius: Config.ControlConfig.radiusSmall
+        radius: 0
         color: ma.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.6) : "transparent"
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on color { ColorAnimation { duration: Config.MotionConfig.flap } }
     }
 
     // ── Left accent bar (default sink/source only) — inset rounded tick ─────────
@@ -48,7 +49,7 @@ Item {
         anchors.top: parent.top; anchors.topMargin: 8
         anchors.bottom: parent.bottom; anchors.bottomMargin: 8
         width: 3
-        radius: 1.5
+        radius: 0
         color: Config.ControlConfig.accent
     }
 
@@ -62,7 +63,7 @@ Item {
         Text {
             Layout.preferredWidth: 20; Layout.alignment: Qt.AlignVCenter
             text: row.glyph
-            font.family: Config.ControlConfig.fontNerd; font.pixelSize: 13
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeBody
             horizontalAlignment: Text.AlignHCenter
             color: row.isDefault ? Config.ControlConfig.accent : Config.ThemeConfig.colors.textDim
         }
@@ -71,8 +72,8 @@ Item {
         Text {
             visible: !row.isStream
             Layout.preferredWidth: 12; Layout.alignment: Qt.AlignVCenter
-            text: row.isDefault ? "●" : "○"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+            text: row.isDefault ? "\u25CF" : "\u25CB"
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             color: row.isDefault ? Config.ControlConfig.accent : Config.ThemeConfig.colors.textDim
             horizontalAlignment: Text.AlignHCenter
             MouseArea {
@@ -91,10 +92,10 @@ Item {
         Text {
             Layout.fillWidth: true
             text: {
-                if (row.isStream) return row.device.app + (row.device.sink ? "  → " + row.device.sink : "")
+                if (row.isStream) return row.device.app + (row.device.sink ? "  \u2192 " + row.device.sink : "")
                 return row.device.desc || row.device.name
             }
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 11
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel
             font.bold: row.isDefault
             color: row.isDefault ? Config.ControlConfig.accent : Config.ThemeConfig.colors.text
             elide: Text.ElideRight
@@ -115,14 +116,14 @@ Item {
             id: lvl
             Layout.preferredWidth: 120; Layout.preferredHeight: 6
             Layout.alignment: Qt.AlignVCenter
-            radius: 3
+            radius: 0
             color: Config.ThemeConfig.colors.border
             Rectangle {
                 width: parent.width * Math.max(0, Math.min(1, row.device.volume / 100))
                 height: parent.height
-                radius: 3
+                radius: 0
                 color: row.device.mute ? Config.ThemeConfig.colors.textDim : Config.ControlConfig.accent
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: Config.MotionConfig.flap } }
             }
             MouseArea {
                 anchors.fill: parent
@@ -141,7 +142,7 @@ Item {
         Text {
             Layout.preferredWidth: 32; Layout.alignment: Qt.AlignVCenter
             text: row.device.volume + "%"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             color: Config.ThemeConfig.colors.textDim
             horizontalAlignment: Text.AlignRight
         }
@@ -150,15 +151,15 @@ Item {
         Rectangle {
             Layout.preferredWidth: 30; Layout.preferredHeight: 24
             Layout.alignment: Qt.AlignVCenter
-            radius: Config.ControlConfig.radiusSmall
+            radius: 0
             color: muteMa.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.border, 0.6) : "transparent"
             border.color: row.device.mute ? Config.ThemeConfig.colors.error : Config.ThemeConfig.colors.outlineVariant
             border.width: 1
-            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on color { ColorAnimation { duration: Config.MotionConfig.flap } }
             Text {
                 anchors.centerIn: parent
                 text: row.muteGlyph
-                font.family: Config.ControlConfig.fontNerd; font.pixelSize: 12
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeLabel
                 color: row.device.mute ? Config.ThemeConfig.colors.error : Config.ThemeConfig.colors.textDim
             }
             MouseArea {

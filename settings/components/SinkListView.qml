@@ -1,5 +1,6 @@
 // =============================================================================
 // SinkListView.qml — AUDIO section view (viewport-fit, NO SCROLLING)
+// S11: type tokens, square corners, MotionConfig durations, glyphs escaped; behaviour unchanged.
 // =============================================================================
 // Fixed composition per SKILL.md §6.1:
 //   header row (badge · counts)
@@ -83,9 +84,9 @@ ColumnLayout {
 
         Text {
             Layout.alignment: Qt.AlignVCenter
-            text: Services.HostBridge.audio.sinks.length + " outs · "
+            text: Services.HostBridge.audio.sinks.length + " outs \u00B7 "
                   + Services.HostBridge.audio.sinkInputs.length + " streams"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             color: Config.ThemeConfig.colors.textDim
         }
     }
@@ -117,7 +118,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         Text {
                             text: "ENGINE"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.0
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 1.0
                             color: Config.ThemeConfig.colors.textDim
                         }
                         Item { Layout.fillWidth: true }
@@ -125,7 +126,7 @@ ColumnLayout {
                         Rectangle {
                             Layout.alignment: Qt.AlignVCenter
                             width: muteLbl.implicitWidth + 14; height: 24
-                            radius: Config.ControlConfig.radiusSmall
+                            radius: 0
                             opacity: view.hasOutput ? 1.0 : 0.5
                             color: muteMA.containsMouse && view.hasOutput
                                    ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.6)
@@ -134,8 +135,8 @@ ColumnLayout {
                             border.width: 1
                             Text {
                                 id: muteLbl; anchors.centerIn: parent
-                                text: view.masterMuted ? "󰝟" : "󰕾"
-                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: 12
+                                text: view.masterMuted ? "\u{F075F}" : "\u{F057E}"
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeLabel
                                 color: view.masterMuted ? Config.ThemeConfig.colors.error : Config.ThemeConfig.colors.text
                             }
                             MouseArea {
@@ -149,7 +150,7 @@ ColumnLayout {
                     Text {
                         Layout.fillWidth: true
                         text: view.defaultDesc.length > 0 ? view.defaultDesc : "NO OUTPUT DEVICE"
-                        font.family: Config.ControlConfig.fontMono; font.pixelSize: 18; font.bold: true
+                        font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeTitle; font.bold: true
                         color: view.hasOutput ? Config.ThemeConfig.colors.primary : Config.ThemeConfig.colors.textDim
                         elide: Text.ElideRight
                     }
@@ -176,7 +177,7 @@ ColumnLayout {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 14
                                         Layout.alignment: Qt.AlignBottom
-                                        radius: 1
+                                        radius: 0
                                         color: index < Math.round(view.masterVol / 5)
                                                ? (view.masterMuted ? Config.ThemeConfig.colors.textDim : Config.ControlConfig.accent)
                                                : Config.ThemeConfig.colors.border
@@ -197,7 +198,7 @@ ColumnLayout {
 
                         Text {
                             text: view.masterVol + "%"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 12; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeLabel; font.bold: true
                             color: Config.ControlConfig.accent
                             Layout.alignment: Qt.AlignVCenter
                         }
@@ -235,13 +236,13 @@ ColumnLayout {
                         spacing: 6
                         Text {
                             text: "OUTPUT DEVICES"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.0
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 1.0
                             color: Config.ThemeConfig.colors.text
                         }
                         Text {
                             text: Services.HostBridge.audio.sinks.length > 0
                                   ? (view.visibleSinkCount + " / " + Services.HostBridge.audio.sinks.length) : "0"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: view.visibleSinkCount < Services.HostBridge.audio.sinks.length
                                    ? Config.ThemeConfig.colors.warning : Config.ThemeConfig.colors.primary
                         }
@@ -254,10 +255,10 @@ ColumnLayout {
                         spacing: 8
                         Item { Layout.preferredWidth: 20 }
                         Item { Layout.preferredWidth: 12 }
-                        Text { text: "NAME";  Layout.fillWidth: true;    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
-                        Text { text: "LEVEL"; Layout.preferredWidth: 120; font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "NAME";  Layout.fillWidth: true;    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "LEVEL"; Layout.preferredWidth: 120; font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
                         Item { Layout.preferredWidth: 32 }
-                        Text { text: "MUTE";  Layout.preferredWidth: 30;  font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "MUTE";  Layout.preferredWidth: 30;  font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
                     }
                     Rectangle { Layout.fillWidth: true; height: 1; color: Config.ThemeConfig.colors.outlineVariant }
 
@@ -284,7 +285,7 @@ ColumnLayout {
                             anchors.centerIn: parent
                             visible: Services.HostBridge.audio.sinks.length === 0
                             text: "// no audio output devices detected"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                             color: Config.ThemeConfig.colors.textDim
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -295,7 +296,7 @@ ColumnLayout {
                         visible: view.visibleSinkCount < Services.HostBridge.audio.sinks.length
                         Layout.leftMargin: 10; Layout.rightMargin: 10; Layout.bottomMargin: 2
                         text: "+ " + (Services.HostBridge.audio.sinks.length - view.visibleSinkCount) + " more outputs hidden"
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                         color: Config.ThemeConfig.colors.textDim
                         elide: Text.ElideRight
                     }
@@ -322,12 +323,12 @@ ColumnLayout {
                         spacing: 6
                         Text {
                             text: "ACTIVE STREAMS"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.0
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 1.0
                             color: Config.ThemeConfig.colors.text
                         }
                         Text {
                             text: "[ " + Services.HostBridge.audio.sinkInputs.length + " ]"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: Config.ThemeConfig.colors.secondary
                         }
                         Rectangle { Layout.fillWidth: true; height: 1; color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.secondary, 0.25) }
@@ -339,10 +340,10 @@ ColumnLayout {
                         spacing: 8
                         Item { Layout.preferredWidth: 20 }
                         Item { Layout.preferredWidth: 0 }
-                        Text { text: "NAME";  Layout.fillWidth: true;    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
-                        Text { text: "LEVEL"; Layout.preferredWidth: 120; font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "NAME";  Layout.fillWidth: true;    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "LEVEL"; Layout.preferredWidth: 120; font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
                         Item { Layout.preferredWidth: 32 }
-                        Text { text: "MUTE";  Layout.preferredWidth: 30;  font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "MUTE";  Layout.preferredWidth: 30;  font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
                     }
                     Rectangle { Layout.fillWidth: true; height: 1; color: Config.ThemeConfig.colors.outlineVariant }
 
@@ -369,7 +370,7 @@ ColumnLayout {
                             anchors.centerIn: parent
                             visible: Services.HostBridge.audio.sinkInputs.length === 0
                             text: "// no active audio streams"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                             color: Config.ThemeConfig.colors.textDim
                             horizontalAlignment: Text.AlignHCenter
                         }

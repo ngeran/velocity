@@ -1,5 +1,6 @@
 // =============================================================================
 // BtDeviceListView.qml — BLUETOOTH section view (viewport-fit, NO SCROLLING)
+// S11: type tokens, square corners, MotionConfig durations, glyphs escaped; behaviour unchanged.
 // =============================================================================
 // Fixed composition per SKILL.md §6.1:
 //   header row (badge · counts · RESCAN)
@@ -52,17 +53,17 @@ ColumnLayout {
     // Label/value stat cell — used by the adapter info grid.
     component Stat: ColumnLayout {
         property string label: ""
-        property string value: "—"
+        property string value: "\u2014"
         spacing: 2
         Text {
             text: parent.label
-            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8
+            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8
             color: Config.ThemeConfig.colors.textDim
         }
         Text {
             Layout.fillWidth: true
             text: parent.value
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
             color: Config.ThemeConfig.colors.text
             elide: Text.ElideRight
         }
@@ -96,8 +97,8 @@ ColumnLayout {
         Text {
             visible: !Services.HostBridge.bluetooth.scanning
             Layout.alignment: Qt.AlignVCenter
-            text: view.pairedDevs.length + " paired · " + view.beaconDevs.length + " beacons"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+            text: view.pairedDevs.length + " paired \u00B7 " + view.beaconDevs.length + " beacons"
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
             color: Config.ThemeConfig.colors.textDim
         }
 
@@ -105,25 +106,25 @@ ColumnLayout {
             visible: Services.HostBridge.bluetooth.scanning
             Layout.alignment: Qt.AlignVCenter
             text: "scan " + Services.HostBridge.bluetooth.scanSecondsLeft + "s"
-            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
             color: Config.ControlConfig.accent
         }
 
         Rectangle {
             Layout.alignment: Qt.AlignVCenter
             width: rescanLbl.implicitWidth + 20; height: 24
-            radius: Config.ControlConfig.radiusPill
+            radius: 0
             color: rescanMA.containsMouse && Services.HostBridge.bluetooth.powered && !Services.HostBridge.bluetooth.scanning
                    ? Config.ThemeConfig.tint(Config.ControlConfig.accent, 0.16) : "transparent"
             border.color: (!Services.HostBridge.bluetooth.powered || Services.HostBridge.bluetooth.scanning)
                           ? Config.ThemeConfig.colors.outlineVariant : Config.ControlConfig.accent
             border.width: 1
             opacity: (!Services.HostBridge.bluetooth.powered || Services.HostBridge.bluetooth.scanning) ? 0.5 : 1.0
-            Behavior on color { ColorAnimation { duration: 100 } }
+            Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
             Text {
                 id: rescanLbl; anchors.centerIn: parent
                 text: "RESCAN"
-                font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                 color: Config.ControlConfig.accent
             }
             MouseArea {
@@ -163,7 +164,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         Text {
                             text: "ADAPTER"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.0
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 1.0
                             color: Config.ThemeConfig.colors.textDim
                         }
                         Item { Layout.fillWidth: true }
@@ -181,7 +182,7 @@ ColumnLayout {
                                  || Services.HostBridge.bluetooth.adapterAddress
                                  || "READY")
                               : "NO ACTIVE ADAPTER"
-                        font.family: Config.ControlConfig.fontMono; font.pixelSize: 18; font.bold: true
+                        font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeTitle; font.bold: true
                         color: Services.HostBridge.bluetooth.powered
                                ? Config.ThemeConfig.colors.primary : Config.ThemeConfig.colors.textDim
                         elide: Text.ElideRight
@@ -194,12 +195,12 @@ ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 8
                         Stat { Layout.fillWidth: true; Layout.preferredWidth: 0; label: "STATE";   value: Services.HostBridge.bluetooth.powered ? "POWERED" : "DOWN" }
-                        Stat { Layout.fillWidth: true; Layout.preferredWidth: 0; label: "VERSION"; value: Services.HostBridge.bluetooth.adapterVersion || "—" }
+                        Stat { Layout.fillWidth: true; Layout.preferredWidth: 0; label: "VERSION"; value: Services.HostBridge.bluetooth.adapterVersion || "\u2014" }
                     }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
-                        Stat { Layout.fillWidth: true; Layout.preferredWidth: 0; label: "ADAPTER"; value: Services.HostBridge.bluetooth.adapterAddress || "—" }
+                        Stat { Layout.fillWidth: true; Layout.preferredWidth: 0; label: "ADAPTER"; value: Services.HostBridge.bluetooth.adapterAddress || "\u2014" }
                         Stat { Layout.fillWidth: true; Layout.preferredWidth: 0; label: "DEVICES";  value: Services.HostBridge.bluetooth.devices.length }
                     }
 
@@ -210,20 +211,20 @@ ColumnLayout {
                         spacing: 8
                         Text {
                             text: "BAT"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8
                             color: Config.ThemeConfig.colors.textDim
                         }
                         Text {
                             text: view.connBatDev ? (view.connBatDev.battery + "%") : ""
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: view.connBatDev && view.connBatDev.battery < 20
                                    ? Config.ThemeConfig.colors.error : Config.ThemeConfig.colors.text
                         }
                         Rectangle {
-                            Layout.fillWidth: true; height: 4; radius: 2
+                            Layout.fillWidth: true; height: 4; radius: 0
                             color: Config.ThemeConfig.colors.border
                             Rectangle {
-                                height: 4; radius: 2
+                                height: 4; radius: 0
                                 width: parent.width * (view.connBatDev ? view.connBatDev.battery : 0) / 100
                                 color: (view.connBatDev && view.connBatDev.battery < 20)
                                        ? Config.ThemeConfig.colors.error : Config.ControlConfig.accent
@@ -264,13 +265,13 @@ ColumnLayout {
                         spacing: 6
                         Text {
                             text: "PAIRED DEVICES"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.0
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 1.0
                             color: Config.ThemeConfig.colors.text
                         }
                         Text {
                             text: view.pairedDevs.length > 0
                                   ? (pairedCard.visibleCount + " / " + view.pairedDevs.length) : "0"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: pairedCard.visibleCount < view.pairedDevs.length
                                    ? Config.ThemeConfig.colors.warning : Config.ThemeConfig.colors.primary
                         }
@@ -282,10 +283,10 @@ ColumnLayout {
                         Layout.leftMargin: 10; Layout.rightMargin: 6
                         spacing: 8
                         Item { Layout.preferredWidth: 26 }
-                        Text { text: "NAME";   Layout.fillWidth: true;  font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
-                        Text { text: "SIGNAL"; Layout.preferredWidth: 66; font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
-                        Text { text: "STATE";  Layout.preferredWidth: 70; font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
-                        Text { text: "ACTION"; Layout.preferredWidth: 80; font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "NAME";   Layout.fillWidth: true;  font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "SIGNAL"; Layout.preferredWidth: 66; font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "STATE";  Layout.preferredWidth: 70; font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "ACTION"; Layout.preferredWidth: 80; font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
                         Item { Layout.preferredWidth: 16 }
                     }
                     Rectangle { Layout.fillWidth: true; height: 1; color: Config.ThemeConfig.colors.outlineVariant }
@@ -312,8 +313,8 @@ ColumnLayout {
                         Text {
                             anchors.centerIn: parent
                             visible: view.pairedDevs.length === 0 && !Services.HostBridge.bluetooth.scanning
-                            text: "// no paired devices — pair from AVAILABLE below"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                            text: "// no paired devices \u2014 pair from AVAILABLE below"
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                             color: Config.ThemeConfig.colors.textDim
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -324,7 +325,7 @@ ColumnLayout {
                         visible: pairedCard.visibleCount < view.pairedDevs.length
                         Layout.leftMargin: 10; Layout.rightMargin: 10; Layout.bottomMargin: 2
                         text: "+ " + (view.pairedDevs.length - pairedCard.visibleCount) + " more paired hidden"
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                         color: Config.ThemeConfig.colors.textDim
                         elide: Text.ElideRight
                     }
@@ -354,21 +355,21 @@ ColumnLayout {
                         spacing: 6
                         Text {
                             text: "AVAILABLE DEVICES"
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.0
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 1.0
                             color: Config.ThemeConfig.colors.text
                         }
                         Text {
                             text: view.beaconDevs.length > 0
                                   ? (beaconCard.visibleCount + " / " + view.beaconDevs.length) : "0"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: beaconCard.visibleCount < view.beaconDevs.length
                                    ? Config.ThemeConfig.colors.warning : Config.ThemeConfig.colors.secondary
                         }
                         Rectangle { Layout.fillWidth: true; height: 1; color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.secondary, 0.25) }
                         Text {
                             visible: Services.HostBridge.bluetooth.scanning
-                            text: "●"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                            text: "\u25CF"
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             color: Config.ControlConfig.accent
                         }
                     }
@@ -378,10 +379,10 @@ ColumnLayout {
                         Layout.leftMargin: 10; Layout.rightMargin: 6
                         spacing: 8
                         Item { Layout.preferredWidth: 26 }
-                        Text { text: "NAME";   Layout.fillWidth: true;  font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
-                        Text { text: "SIGNAL"; Layout.preferredWidth: 66; font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
-                        Text { text: "STATE";  Layout.preferredWidth: 70; font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
-                        Text { text: "ACTION"; Layout.preferredWidth: 80; font.family: Config.ControlConfig.fontSans; font.pixelSize: 10; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "NAME";   Layout.fillWidth: true;  font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "SIGNAL"; Layout.preferredWidth: 66; font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "STATE";  Layout.preferredWidth: 70; font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
+                        Text { text: "ACTION"; Layout.preferredWidth: 80; font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall; font.bold: true; font.letterSpacing: 0.8; color: Config.ThemeConfig.colors.textDim }
                         Item { Layout.preferredWidth: 16 }
                     }
                     Rectangle { Layout.fillWidth: true; height: 1; color: Config.ThemeConfig.colors.outlineVariant }
@@ -408,8 +409,8 @@ ColumnLayout {
                         Text {
                             anchors.centerIn: parent
                             visible: view.beaconDevs.length === 0 && Services.HostBridge.bluetooth.scanning
-                            text: "// scanning for nearby devices…"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                            text: "// scanning for nearby devices\u2026"
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                             color: Config.ControlConfig.accent
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -417,8 +418,8 @@ ColumnLayout {
                         Text {
                             anchors.centerIn: parent
                             visible: view.beaconDevs.length === 0 && !Services.HostBridge.bluetooth.scanning
-                            text: "// no devices found — press RESCAN to scan nearby devices"
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                            text: "// no devices found \u2014 press RESCAN to scan nearby devices"
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                             color: Config.ThemeConfig.colors.textDim
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -429,7 +430,7 @@ ColumnLayout {
                         visible: beaconCard.visibleCount < view.beaconDevs.length
                         Layout.leftMargin: 10; Layout.rightMargin: 10; Layout.bottomMargin: 2
                         text: "+ " + (view.beaconDevs.length - beaconCard.visibleCount) + " more nearby hidden"
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                         color: Config.ThemeConfig.colors.textDim
                         elide: Text.ElideRight
                     }
