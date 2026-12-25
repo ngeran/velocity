@@ -1,19 +1,32 @@
 // =============================================================================
-// PanelDropdown.qml — Dropdown control (Shibumi pill pattern, our theme)
+// PanelDropdown.qml — Dropdown control (square hairline field, our theme)
 // =============================================================================
 // Keyboard-accessible dropdown with hover states and auto-positioning.
 //
-// Interface:
-//   property string label: ""           // Label text (optional)
-//   property string value: ""           // Current selected value
-//   property var options: []            // Array of {value, label} objects
-//   property bool showLabel: true       // Show label above trigger
+// S7c restyle — the look, nothing else:
+//   trigger  a square field on the pane fill (`colors.surface`). One 1 px
+//            edge: `outline` at rest (a thing inside a container), `accent`
+//            while the list is open — the focus edge. Hover and press are
+//            tonal washes of `text` (6 % / 10 %); the open trigger keeps the
+//            hover wash.
+//   list     a pane (`colors.surface`) closed by one 1 px `border` edge. No
+//            second edge, no glow, no effects import. Rows are square and
+//            edge-less — hover and press washes only; the chosen option is
+//            said in ink (`accent`, bold).
+// Every fade runs on MotionConfig.snap, so reduce-motion and motion-scale
+// cover the control by construction.
 //
-// Signals:
-//   signal changed(string value)       // Emitted when selection changes
+// PUBLIC API:
+//   property string label           eyebrow above the trigger (showLabel)
+//   property string value           the chosen value; callers may set it
+//   property var options            [{value, label}] objects, or plain strings
+//   property bool showLabel         false = trigger only
+//   readonly property bool popupOpen
+//   signal changed(string value)   a row was picked
+//   function toggle() / close()    the list, from outside
 //
-// All colors resolve through ThemeConfig (surface / surfaceContainer /
-// outlineVariant / accent) — no hardcoded rgb anywhere, so the control
+// All colors resolve through ThemeConfig (surface / text / outline /
+// border / accent) — no hardcoded rgb anywhere, so the control
 // repaints correctly on theme switches.
 // =============================================================================
 
@@ -72,21 +85,28 @@ Item {
             elide: Text.ElideRight
         }
 
-        // Trigger button — themed surface pill
+        // Trigger button — a square hairline field on the pane fill
         Rectangle {
             id: trigger
             width: parent.width
             height: 26
-            radius: Config.ControlConfig.radiusPill
-            color: mouseArea.containsMouse || menu.opened
-                   ? Config.ThemeConfig.tint(Config.ControlConfig.accent, 0.14)
-                   : Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.55)
-            border.color: mouseArea.containsMouse || menu.opened
-                          ? Config.ControlConfig.accent
-                          : Config.ThemeConfig.colors.outlineVariant
+            // Square Rule: the field is a rectangle.
+            radius: 0
+            // Pane fill at rest. Hover, and the open state, are a tonal wash
+            // of `text`; a press deepens it. Accent is never a fill here: it
+            // is the focus edge.
+            color: mouseArea.pressed
+                   ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.10)
+                   : mouseArea.containsMouse || menu.opened
+                     ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+                     : Config.ThemeConfig.colors.surface
+            // One 1 px edge: `outline` at rest, `accent` while the list is
+            // open. Hover never changes the edge.
+            border.color: menu.opened ? Config.ThemeConfig.colors.accent
+                                      : Config.ThemeConfig.colors.outline
             border.width: 1
-            Behavior on color { ColorAnimation { duration: 100 } }
-            Behavior on border.color { ColorAnimation { duration: 100 } }
+            Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+            Behavior on border.color { ColorAnimation { duration: Config.MotionConfig.snap } }
 
             Text {
                 anchors.left: parent.left; anchors.leftMargin: 10
@@ -103,11 +123,15 @@ Item {
                 id: chevron
                 anchors.right: parent.right; anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                text: menu.opened ? "󰅃" : "󰅀"
+                // Astral PUA code points: "\u{…}", never a 4-digit "\uXXXX".
+                text: menu.opened ? "\u{F0143}" : "\u{F0140}"
                 font.family: Config.ControlConfig.fontNerd
                 font.pixelSize: 9
-                color: mouseArea.containsMouse ? Config.ControlConfig.accent
-                                               : Config.ThemeConfig.colors.textDim
+                // Accent says "open", the same state as the focus edge; a
+                // hover only lifts the chevron to `text`.
+                color: menu.opened ? Config.ThemeConfig.colors.accent
+                                   : mouseArea.containsMouse ? Config.ThemeConfig.colors.text
+                                                             : Config.ThemeConfig.colors.textDim
             }
 
             MouseArea {
@@ -120,7 +144,7 @@ Item {
         }
     }
 
-    // Popup menu — opaque themed surface
+    // Popup menu — an opaque pane closed by one hairline
     Popup {
         id: menu
         parent: root
@@ -130,9 +154,12 @@ Item {
         padding: 4
 
         background: Rectangle {
-            radius: Config.ControlConfig.radiusCard
-            color: Config.ThemeConfig.colors.surfaceContainer
-            border.color: Config.ThemeConfig.colors.outlineVariant
+            // Square Rule. The surface fill is opaque, so the list covers
+            // what is under it; the single `border` edge is all that
+            // separates the pane — no second edge, no glow.
+            radius: 0
+            color: Config.ThemeConfig.colors.surface
+            border.color: Config.ThemeConfig.colors.border
             border.width: 1
         }
 
@@ -144,11 +171,15 @@ Item {
                 Rectangle {
                     width: trigger.width - 8
                     height: 30
-                    radius: Config.ControlConfig.radiusSmall
-                    color: optionMA.containsMouse
-                           ? Config.ThemeConfig.tint(Config.ControlConfig.accent, 0.12)
-                           : "transparent"
-                    Behavior on color { ColorAnimation { duration: 80 } }
+                    // Square Rule. A row is a thing inside the pane: no edge,
+                    // only the hover / press washes of `text`.
+                    radius: 0
+                    color: optionMA.pressed
+                           ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.10)
+                           : optionMA.containsMouse
+                             ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+                             : "transparent"
+                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
 
                     Text {
                         anchors.left: parent.left; anchors.leftMargin: 10
@@ -157,8 +188,9 @@ Item {
                         text: optionLabel(modelData)
                         font.family: Config.ControlConfig.fontMono
                         font.pixelSize: 10
+                        // The chosen option is said in ink: accent, bold.
                         color: optionValue(modelData) === root.value
-                               ? Config.ControlConfig.accent
+                               ? Config.ThemeConfig.colors.accent
                                : Config.ThemeConfig.colors.text
                         font.bold: optionValue(modelData) === root.value
                         elide: Text.ElideRight
