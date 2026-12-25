@@ -1,17 +1,33 @@
 // =============================================================================
-// ActiveWallpaperCard.qml — dashboard identity card: the live wallpaper
+// ActiveWallpaperCard.qml — the hero figure: the live wallpaper, flat
 // =============================================================================
 // Recovered from the deleted bento OverviewTab (user request: bring the active
-// wallpaper back, between Hardware Telemetry and Session) and restyled out of
-// the old hud-Card look (brackets + gradient) into the SystemInfoTab card
-// language: flat surface Rectangle, dot + caps header, hairline divider.
+// wallpaper back), and since S9a the right half of the SYS INFO hero row
+// (PLAN "SYS INFO first screen"): the live wallpaper as a flat figure — no
+// card chrome, no header, radius 0, no tilt and no shader — with its
+// name · PATH · CYCLE as the caption underneath. The caller sizes it: a
+// fixed column, as tall as the hero row; the figure takes what the caption
+// leaves.
 //
 // Data: SharedState.wallpaperPath / wallpaperName, pushed by
 // WallpaperService.applyWallpaper(), so it updates the moment a wallpaper is
 // set from the Wallpaper tab or externally. Video (live-library) wallpapers
 // can't be decoded by Qt — previewSourceFor() resolves them to the service's
-// cached poster frame. Clicking the preview deep-links to the Wallpaper tab
-// (changeRequested → shell.openWallpapersTab()).
+// cached poster frame. Clicking the figure deep-links to the Wallpaper tab
+// (changeRequested → shell.openWallpapersTab()); the OPEN pill says so while
+// the pointer rests on it, and leaves with the pointer. CYCLE still acts — it
+// advances to a random wallpaper now, the same call as the service's own
+// cycle tick — and carries the cycling state in its ink: the theme accent
+// while the auto-cycle is on, a dim label while it is off.
+//
+// Burn-in: under the OLED SAFE clamp (ThemeConfig.metadata.oledClamp) the
+// figure sits at 0.70 opacity, the caption ink is the clamped `text` token
+// or dimmer, and the resting edge is an outlineVariant hairline. The accent
+// edge and the OPEN pill exist only under the pointer.
+//
+// PUBLIC API:
+//   signal changeRequested()      the figure was clicked — open WALLPAPERS
+//   function previewSource()      what the Image shows ("" = nothing to show)
 // =============================================================================
 
 import QtQuick
@@ -19,160 +35,142 @@ import QtQuick.Layouts
 import "../config" as Config
 import "../services" as Services
 
-Rectangle {
+ColumnLayout {
     id: root
 
-    // Emitted when the preview is clicked — the shell deep-links to the
-    // Wallpaper tab (same affordance the old ActiveThemeCard had).
     signal changeRequested()
 
-    // ── palette (HUD fixed tokens — mirrors SystemInfoTab) ──────────────────
-    readonly property color cText:    Config.HudConfig.textHi
-    readonly property color cDim:     Config.HudConfig.textDim
-    readonly property color cBorder:  Config.HudConfig.borderLo
-    readonly property color cOutline: Config.HudConfig.borderHi
-    readonly property color cSurface: Config.HudConfig.well
-    readonly property color cSuccess: Config.HudConfig.cyan
-    readonly property color cPrimary: Config.HudConfig.amber
-    readonly property string fontM:   Config.HudConfig.fontData
-
-    color: Config.HudConfig.panel
-    border.color: cBorder; border.width: 1
-    radius: 0
-    clip: true
+    // ── theme (every ink a ThemeConfig token or a tint of one) ──────────────
+    readonly property color cText:  Config.ThemeConfig.colors.text
+    readonly property color cBody:  Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.70)
+    readonly property color cDim:   Config.ThemeConfig.colors.textDim
+    readonly property color cRule:  Config.ThemeConfig.colors.outlineVariant
+    readonly property color cEdge:  Config.ThemeConfig.colors.outline
+    readonly property color cAccent: Config.ThemeConfig.colors.accent
+    // The one bright plate on the page: 0.70 under the OLED SAFE clamp
+    readonly property real figureOpacity: Config.ThemeConfig.metadata.oledClamp === false ? 1 : 0.70
+    readonly property bool hasWallpaper: Config.SharedState.wallpaperPath !== ""
 
     function previewSource() {
         return Services.WallpaperService.previewSourceFor(Config.SharedState.wallpaperPath)
     }
 
-    ColumnLayout {
-        anchors.fill: parent; anchors.margins: 14
-        spacing: Config.ControlConfig.space2
+    function cycleNow() {
+        var svc = Services.WallpaperService
+        var next = svc.selectRandomWallpaper()
+        if (next) svc.applyWallpaper(next)
+    }
 
-        // ── header — dot + title + cycling badge ────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Config.ControlConfig.space2
-            Rectangle { width: 8; height: 8; radius: 2; color: root.cSuccess; Layout.alignment: Qt.AlignVCenter }
-            Text {
-                text: "ACTIVE WALLPAPER"
-                color: root.cText
-                font.family: root.fontM; font.pixelSize: 11; font.bold: true; font.letterSpacing: 2
-            }
-            Item { Layout.fillWidth: true }
-            Rectangle {
-                // CYCLE (mockup: a real button, not a badge) — advances to a
-                // random wallpaper now: the same one-liner the service's
-                // auto-cycle tick and its wallpaper-service IPC cycleNow use.
-                // SharedState.wallpaperPath follows, so preview + name update
-                // through their bindings the moment it lands.
-                id: cycBtn
-                height: 16; width: cycLbl.implicitWidth + 12; radius: 3
-                color: cycMa.containsMouse
-                       ? Qt.rgba(root.cPrimary.r, root.cPrimary.g, root.cPrimary.b, 0.28)
-                       : Qt.rgba(root.cPrimary.r, root.cPrimary.g, root.cPrimary.b, 0.12)
-                border.color: Qt.rgba(root.cPrimary.r, root.cPrimary.g, root.cPrimary.b,
-                                      cycMa.containsMouse ? 0.8 : 0.4)
-                border.width: 1
-                Behavior on border.color { ColorAnimation { duration: 120 } }
-                Text {
-                    id: cycLbl; anchors.centerIn: parent; text: "CYCLE"
-                    color: root.cPrimary
-                    font.family: root.fontM; font.pixelSize: 7; font.bold: true; font.letterSpacing: 1
-                }
-                MouseArea {
-                    id: cycMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        var svc = Services.WallpaperService
-                        var next = svc.selectRandomWallpaper()
-                        if (next) svc.applyWallpaper(next)
-                    }
-                }
+    spacing: Config.Tokens.spacingSm
+
+    // ── the figure ──────────────────────────────────────────────────────────
+    Rectangle {
+        id: figure
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.minimumHeight: Config.Tokens.spacingXxl * 5   // never a mere strip
+        radius: 0
+        color: "transparent"
+        border.color: previewMa.containsMouse ? root.cAccent : root.cRule
+        border.width: 1
+        clip: true
+        Behavior on border.color { ColorAnimation { duration: Config.MotionConfig.snap } }
+
+        Image {
+            // Inside the hairline: a child draws over its parent's border
+            anchors { fill: parent; margins: figure.border.width }
+            source: root.previewSource()
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: true
+            // Decode at the rendered size — crisp on the QD-OLED at whatever
+            // the column gives us, no oversized decode. (A 0 would mean "the
+            // image's own size", i.e. a full 4K decode before the first layout.)
+            sourceSize.width: Math.max(1, Math.round(figure.width))
+            sourceSize.height: Math.max(1, Math.round(figure.height))
+            opacity: root.figureOpacity
+            Behavior on opacity {
+                NumberAnimation { duration: Config.MotionConfig.swap; easing.type: Config.MotionConfig.ease }
             }
         }
-        Rectangle { Layout.fillWidth: true; height: 1; color: root.cBorder }
 
-        // ── preview — fills the cell; clickable, deep-links to the tab ──────
+        // Nothing set: the box says so (the caption says what to do)
+        Text {
+            anchors.centerIn: parent
+            visible: !root.hasWallpaper
+            text: "NO WALLPAPER"
+            font.family: Config.SettingsConfig.fontFamily
+            font.pixelSize: Config.SettingsConfig.fontSizeSmall
+            font.bold: true
+            font.letterSpacing: 1
+            color: root.cDim
+        }
+
+        // OPEN — where a click goes; a hover pill, gone with the pointer
         Rectangle {
-            id: previewRect
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 60
-            color: root.cSurface
-            border.color: previewMa.containsMouse ? root.cSuccess : root.cBorder
+            anchors { right: parent.right; bottom: parent.bottom; margins: Config.Tokens.spacingSm }
+            width: openLbl.implicitWidth + 2 * Config.Tokens.spacingMd
+            height: openLbl.implicitHeight + Config.Tokens.spacingSm
+            radius: 0
+            color: Config.ThemeConfig.colors.background
+            border.color: root.cEdge
             border.width: 1
-            clip: true
-            Behavior on border.color { ColorAnimation { duration: 120 } }
+            visible: opacity > 0.01
+            opacity: previewMa.containsMouse ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Config.MotionConfig.snap } }
 
-            Image {
-                anchors.fill: parent
-                source: root.previewSource()
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: true
-                // Decode at the rendered size — crisp on the QD-OLED at
-                // whatever the grid cell gives us, no oversized decode.
-                sourceSize.width: Math.round(previewRect.width)
-                sourceSize.height: Math.round(previewRect.height)
-            }
             Text {
+                id: openLbl
                 anchors.centerIn: parent
-                visible: root.previewSource() === ""
-                text: "◌"
-                color: root.cDim
-                font.pixelSize: 22
-                opacity: 0.4
-            }
-            Rectangle {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: 6
-                height: 16; width: openLbl.implicitWidth + 12
-                color: Config.HudConfig.panel
-                border.color: root.cSuccess; border.width: 1
-                opacity: previewMa.containsMouse ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 120 } }
-                Text {
-                    id: openLbl; anchors.centerIn: parent; text: "OPEN"
-                    color: root.cSuccess
-                    font.family: root.fontM; font.pixelSize: 7; font.bold: true; font.letterSpacing: 1
-                }
-            }
-            MouseArea {
-                id: previewMa
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.changeRequested()
+                text: "OPEN"
+                font.family: Config.ControlConfig.fontNerd
+                font.pixelSize: Config.ControlConfig.fontSmall
+                font.bold: true
+                font.letterSpacing: 1
+                color: root.cText
             }
         }
 
-        // ── file name + path ────────────────────────────────────────────────
+        MouseArea {
+            id: previewMa
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.changeRequested()
+        }
+    }
+
+    // ── the caption: name, then PATH · CYCLE ────────────────────────────────
+    Text {
+        Layout.fillWidth: true
+        text: root.hasWallpaper ? Config.SharedState.wallpaperName : "WALLPAPER"
+        font.family: Config.SettingsConfig.fontFamily
+        font.pixelSize: Config.SettingsConfig.fontSizeLabel
+        font.bold: true
+        color: root.hasWallpaper ? root.cText : root.cDim
+        elide: Text.ElideRight
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Config.Tokens.spacingSm
+
         Text {
             Layout.fillWidth: true
-            text: Config.SharedState.wallpaperName || "NONE"
-            color: root.cText
-            font.pixelSize: 12; font.bold: true
-            elide: Text.ElideRight
+            Layout.minimumWidth: 0
+            text: root.hasWallpaper ? Config.SharedState.wallpaperPath
+                                    : "CHOOSE ONE IN WALLPAPERS"
+            font.family: Config.ControlConfig.fontNerd
+            font.pixelSize: Config.ControlConfig.fontSmall
+            color: root.cDim
+            elide: root.hasWallpaper ? Text.ElideMiddle : Text.ElideRight
         }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 6
-            Text {
-                text: "PATH"
-                color: root.cDim
-                font.family: root.fontM; font.pixelSize: 7; font.bold: true; font.letterSpacing: 1
-            }
-            Text {
-                text: Config.SharedState.wallpaperPath || "—"
-                color: root.cDim
-                font.family: root.fontM; font.pixelSize: 7
-                elide: Text.ElideMiddle
-                Layout.fillWidth: true
-            }
+
+        HudChip {
+            text: "CYCLE"
+            clickable: true
+            accent: Services.WallpaperService.cyclingEnabled ? root.cAccent : root.cBody
+            onPicked: root.cycleNow()
         }
     }
 }

@@ -5,24 +5,36 @@
 // old FastfetchOverlay interior, rehosted as an embedded settings view;
 // the overlay plugin itself was removed — this tab is the system info).
 //
-// MOCKUP REWORK (2026-10-31, user call: "make the Control Settings look like
-// the Stitch mockup, adapting the active theme colors"): the grid follows the
-// mockup's 12-unit proportions — row 1 = Hardware 5 / Wallpaper 4 / Session 3,
-// row 2 = Storage 4 / Network 4 / Health 4, then the full-width Software & OS
-// shelf. Rows are plain anchored Items with width = unit * n (NOT a
-// GridLayout: columnSpan silently collapsed to equal columns on this window,
-// and layout-engine span distribution is exactly what the mockup doesn't
-// need). Card chrome follows the hud language: radius 10, corner brackets
-// (accent top-left, primary bottom-right), dot + caps header, right chip.
+// FIRST SCREEN (S9a — PLAN "SYS INFO first screen", draft §3.4–3.5): the page
+// opens on one hero row. Across the top: `user@host` in the word face at
+// 32 px, OWNER / ROLE from the identity file, a status line (uptime · nix
+// generation), and on the right the clock with seconds and the notification
+// bell. Under it two columns: the "This computer" datasheet — one `Card`
+// hairline group holding a `SectionHeader`, `InfoStatRow` rows, then a 2 × 2
+// grid of `StatTile`s on the synced Sparkline — and, right, the live
+// wallpaper as a flat figure (`ActiveWallpaperCard`). The block is as tall
+// as the viewport, so the groups below begin at the fold; a viewport too
+// short for it scrolls instead of squeezing (DESIGN.md).
 //
-// FULL-CHROME PASS (same day, window raised to the mockup's ~1100×1000): the
-// mockup's remaining furniture is in — command strip (NODE/PROFILE chips +
-// live clock; the shell header already has the power actions + operator),
-// footer ticker (DAEMON ONLINE / IPC · distro right), sensor
-// footer (CPU temp · FAN · COOLANT hwmon feeds), LED segment meters, and
-// fixed-height network rows so slack pools under them instead of stretching
-// the LOCAL IP panel. The mockup's rebuild/rollback buttons stay out — the
-// dashboard reads, omni-apply writes.
+// REAL STATE ONLY. A tile draws its figure while the metrics engine is
+// leased — its own word for "sampling now" — and the blank the moment it is
+// not; a history ring is drawn only while its newest sample is fresh against
+// the card's clock; no sample time, no "UPDATED" claim. Nothing on this page
+// samples, polls or keeps a series of its own.
+//
+// GAUGE INK (owner's rule, 2026-12-24): every LED band, meter and ring on
+// this page, the stat-tile sparklines included, is `colors.accent` at normal
+// values and climbs to `warning`, then `error`, only at the thresholds it
+// always had.
+//
+// BELOW THE FOLD the mockup's 12-unit layout stands until S9b restyles it
+// (user call 2026-10-31: "make the Control Settings look like the Stitch
+// mockup, adapting the active theme colors"): row 1 = Hardware telemetry,
+// row 2 = Storage 5 / Network 4 / Session 3, then the full-width Software &
+// OS shelf, the ticker pinned under it. Rows are plain anchored Items with
+// width = unit * n (NOT a GridLayout: columnSpan silently collapsed to equal
+// columns on this window, and layout-engine span distribution is exactly
+// what the mockup doesn't need), at a fixed height since S9a.
 //
 // Data comes through HostBridge (import-split law — this tree never imports
 // "../bar/…"): bar MetricsService + NetworkService. MetricsService is
@@ -67,29 +79,49 @@ Item {
     readonly property var m: Services.HostBridge.metrics
     readonly property var net: Services.HostBridge.network
 
-    // ── palette (every accent token; recolours with the live theme) ────────
-    // FIXED HUD tokens — this tab is HUD chrome now, the same instrument
-    // cluster language as CoreSystemPane (deliberately theme-independent).
+    // ── palette ──────────────────────────────────────────────────────────────
+    // Text, edges and the below-the-fold chips read HudConfig, which follows
+    // the theme (Q5). The INSTRUMENTS read ThemeConfig directly (owner's
+    // rule, 2026-12-24: "little red from the active color scheme on the
+    // gauges and the circle capacity"): a gauge or a ring takes the theme's
+    // one accent at normal values; `warning`, then `error`, only at a real
+    // severity. The tier helpers below are the single place that decides.
     readonly property color cText:      Config.HudConfig.textHi
     readonly property color cDim:       Config.HudConfig.textDim
     readonly property color cBorder:    Config.HudConfig.borderLo
     readonly property color cOutline:   Config.HudConfig.borderHi
     readonly property color cSurface:   Config.HudConfig.well
-    readonly property color cSecondary: Config.HudConfig.cyan       // hardware / radial / storage
-    readonly property color cPrimary:   Config.HudConfig.amber      // session / software
-    readonly property color cSuccess:   Config.HudConfig.cyan       // network / healthy (telemetry cool)
-    readonly property color cWarn:      Config.HudConfig.amber      // restart / temp tiers
-    readonly property color cErr:       Config.HudConfig.red        // shutdown / hot
-    readonly property color cAccent2:   Config.HudConfig.amber      // GPU util highlight
+    readonly property color cSecondary: Config.ThemeConfig.colors.accent    // hardware / radial / storage
+    readonly property color cPrimary:   Config.HudConfig.amber             // session / software
+    readonly property color cSuccess:   Config.HudConfig.cyan              // network / healthy (telemetry cool)
+    readonly property color cWarn:      Config.ThemeConfig.colors.warning  // restart / temp tiers
+    readonly property color cErr:       Config.ThemeConfig.colors.error    // shutdown / hot
+    readonly property color cAccent2:   Config.ThemeConfig.colors.accent   // GPU util highlight
     readonly property string fontM:     Config.HudConfig.fontData
 
     // active-theme card data (ThemeConfig stays the user-theme SSOT; read-only here)
     readonly property var themeMeta:   Config.ThemeConfig.metadata
     readonly property var themeColors: Config.ThemeConfig.colors
 
-    function diskColor(pct) { if (pct >= 90) return cErr; if (pct >= 75) return cWarn; return cSecondary }
-    function tempColor(c)   { if (!c) return cDim; if (c >= 80) return cErr; if (c >= 60) return cWarn; return cSuccess }
-    function loadColor(p)   { if (p >= 85) return cErr; if (p >= 60) return cWarn; return cSuccess }
+    // Severity tiers — the thresholds are the ones the page always had; the
+    // calm tier is now the theme accent instead of a fixed cool colour. No
+    // reading is not a severity: it reads dim, straight from ThemeConfig.
+    function diskColor(pct) {
+        if (pct >= 90) return cErr
+        if (pct >= 75) return cWarn
+        return cSecondary
+    }
+    function tempColor(c) {
+        if (!c) return Config.ThemeConfig.colors.textDim
+        if (c >= 80) return cErr
+        if (c >= 60) return cWarn
+        return cSecondary
+    }
+    function loadColor(p) {
+        if (p >= 85) return cErr
+        if (p >= 60) return cWarn
+        return cSecondary
+    }
     function fmtNum(n) { return (n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",") }
     function fmtRate(kb) {
         var v = kb || 0
@@ -177,12 +209,145 @@ Item {
         }
     }
 
-    // ── row height ──────────────────────────────────────────────────────────
-    // The two card rows split the height the window gives the tab (mockup
-    // rows are equal). Clamped so a shrunken window scrolls instead of
-    // crushing the cards.
+    // =========================================================================
+    // FIRST SCREEN STATE — the hero, the datasheet, the stat tiles
+    // =========================================================================
+    // Everything below is derived from the services' own properties. The page
+    // keeps no reading, no series and no clock of its own.
+
+    // ── liveness ─────────────────────────────────────────────────────────────
+    // The engine's own word for "I am sampling now" is its lease: under the
+    // dashboard's lease /proc is read every second and the GPU prober answers
+    // every second tick. No lease, no reading — a tile shows the blank, never
+    // a figure the engine stopped refreshing. `present` is the prober's
+    // "answered at least once"; a machine without it has no GPU reading.
+    readonly property bool metricsLive: root.m !== null && root.m.leased === true
+    readonly property bool gpuLive: root.metricsLive && root.m.present === true
+
+    // A history ring is drawn only while it is being sampled. The rings
+    // append under MetricsService.telemetryWanted — TELEMETRY's grant or the
+    // LCD feed, never this tab's lease alone — so a ring left by an earlier
+    // visit is history, not now, and is never drawn as if it were current.
+    // "Live" = its newest sample is fresh against the card's clock (the
+    // /proc rings tick at 1 s, the GPU ring at 2 s).
+    readonly property int ringFreshMs: 5000
+    readonly property var noSeries: []
+    // The question is a boolean, so a clock tick re-asks it and nothing else:
+    // a series is rebuilt only when the service hands over a new ring.
+    function ringLive(ring) {
+        if (!ring || ring.length === 0) return false
+        var last = ring[ring.length - 1].time
+        var at = root.now.getTime()
+        return last > 0 && !isNaN(at) && (at - last) <= ringFreshMs
+    }
+    // The ring as plain numbers, oldest first (the chart's input)
+    function ringValues(ring) {
+        var values = []
+        for (var i = 0; i < ring.length; i++) values.push(ring[i].value)
+        return values
+    }
+    function ringTime(ring) {
+        return (ring && ring.length > 0) ? ring[ring.length - 1].time : 0
+    }
+    readonly property bool cpuRingLive: root.ringLive(root.m ? root.m.cpuHistory : null)
+    readonly property bool memoryRingLive: root.ringLive(root.m ? root.m.memoryHistory : null)
+    readonly property bool gpuRingLive: root.ringLive(root.m ? root.m.gpuHistory : null)
+    readonly property var cpuSeries: root.cpuRingLive ? root.ringValues(root.m.cpuHistory) : root.noSeries
+    readonly property var memorySeries: root.memoryRingLive ? root.ringValues(root.m.memoryHistory) : root.noSeries
+    readonly property var gpuSeries: root.gpuRingLive ? root.ringValues(root.m.gpuHistory) : root.noSeries
+    // The sample time goes with the series: claimed only while the ring is live
+    readonly property real cpuSampleTime: root.cpuRingLive ? root.ringTime(root.m.cpuHistory) : 0
+    readonly property real memorySampleTime: root.memoryRingLive ? root.ringTime(root.m.memoryHistory) : 0
+    readonly property real gpuSampleTime: root.gpuRingLive ? root.ringTime(root.m.gpuHistory) : 0
+    // The chart's window is the source's ring length, read from the source.
+    // (The fallback is the synced Sparkline's own default; nothing is drawn
+    // while the bridge is absent.)
+    readonly property int historyCapacity: root.m ? root.m.historyMaxSamples : 130
+
+    // ── in-flight states — the only things on this page that may pulse ───────
+    // A pulse says "something is happening now". A steady state — connected,
+    // leased, on — is said in words and never blinks.
+    readonly property bool profileBusy: root.m !== null && root.m.loading === true
+    readonly property bool networkBusy: root.net !== null && (root.net.scanning === true
+        || !!root.net.connectingTo || root.net.speedPhase === "download"
+        || root.net.speedPhase === "upload")
+
+    // ── strings ──────────────────────────────────────────────────────────────
+    // Dropped pieces ("" and the em dash) never appear; what is left is joined
+    // with the middle dot. Nothing left = the blank (or `blank`).
+    function joinFacts(parts, blank) {
+        var out = []
+        for (var i = 0; i < parts.length; i++) {
+            if (parts[i] !== "" && parts[i] !== "\u2014") out.push(parts[i])
+        }
+        if (out.length === 0) return (blank === undefined) ? "\u2014" : blank
+        return out.join(" \u00b7 ")
+    }
+
+    // hero: the login at the host (MetricsService); the operator below it is
+    // the identity file's
+    readonly property string heroName: {
+        var m = root.m
+        if (!m) return "\u2014"
+        var user = m.userName || ""
+        var host = (m.hostname && m.hostname !== "unknown") ? m.hostname : (m.hostName || "")
+        if (user === "" && host === "") return "\u2014"
+        return (user || "\u2014") + "@" + (host || "\u2014")
+    }
+    readonly property string statusLine: {
+        var parts = []
+        if (root.metricsLive && root.m.uptimeSeconds > 0) parts.push("UPTIME " + root.m.uptimeStr)
+        if (root.nixGen !== "") parts.push("GEN " + root.nixGen)
+        return parts.join(" \u00b7 ")
+    }
+
+    // "This computer" — the standing facts of the profile
+    readonly property string osText: !root.m ? "\u2014" : root.joinFacts(
+        [(root.m.osName + " " + root.m.osVersion).trim(), root.m.osCodename])
+    readonly property string kernelText: !root.m ? "\u2014" : root.joinFacts(
+        [(root.m.kernelName + " " + root.m.kernelRelease).trim(), root.m.arch])
+    readonly property string boardText: !root.m ? "\u2014" : root.joinFacts(
+        [root.m.boardVendor, root.m.boardName, root.m.chipset])
+    readonly property string cpuText: !root.m ? "\u2014" : root.joinFacts(
+        [root.m.cpuModel,
+         root.m.cpuThreads > 0 ? root.m.cpuThreads + " THREADS" : "",
+         root.m.cpuMaxGhz > 0 ? root.m.cpuMaxGhz.toFixed(2) + " GHZ MAX" : ""])
+    readonly property string gpuText: !root.m ? "\u2014" : root.joinFacts(
+        [root.m.gpuName, root.m.gpuDriver ? "DRIVER " + root.m.gpuDriver : ""])
+    readonly property string packagesText: !root.m ? "\u2014" : root.joinFacts(
+        [root.m.pkgAll > 0 ? root.fmtNum(root.m.pkgAll) : "",
+         (root.m.pkgSystem > 0 || root.m.pkgUser > 0)
+             ? root.m.pkgSystem + " SYS / " + root.m.pkgUser + " USER" : ""])
+    readonly property string shellText: !root.m ? "\u2014" : root.joinFacts([root.m.shellName])
+    readonly property string osAgeText: !root.m ? "\u2014" : root.joinFacts(
+        [root.m.osAgeDays > 0 ? root.m.osAgeDays + " D" : ""])
+    readonly property string installedText: !root.m ? "\u2014" : root.joinFacts([root.m.installDate])
+
+    // the tiles: a figure only while its source is live, else the blank
+    readonly property string cpuValue: root.metricsLive ? String(root.m.cpuUsage) : "\u2014"
+    readonly property string ramValue: root.metricsLive ? String(Math.round(root.m.ramPct)) : "\u2014"
+    readonly property string gpuValue: root.gpuLive ? String(root.m.gpuUsagePct) : "\u2014"
+    readonly property string gpuTempValue: (root.gpuLive && root.m.gpuTempC > 0)
+        ? String(root.m.gpuTempC) : "\u2014"
+    readonly property string cpuProof: !root.metricsLive ? "" : root.joinFacts(
+        [root.m.cpuTemp > 0 ? Math.round(root.m.cpuTemp) + " \u00b0C" : "",
+         root.m.cpuGhz > 0 ? root.m.cpuGhz.toFixed(2) + " GHZ" : ""], "")
+    readonly property string ramProof: (root.metricsLive && root.m.ramTotalGB > 0)
+        ? root.m.ramUsedGB.toFixed(2) + " / " + root.m.ramTotalGB.toFixed(2) + " GiB" : ""
+    readonly property string gpuProof: !root.gpuLive ? "" : root.joinFacts(
+        [root.m.gpuTempC > 0 ? root.m.gpuTempC + " \u00b0C" : "",
+         root.m.gpuPowerW > 0 ? root.m.gpuPowerW.toFixed(1) + " W" : ""], "")
+    readonly property string gpuTempProof: !root.gpuLive ? "" : root.joinFacts(
+        [root.m.gpuFanPct > 0 ? "FAN " + Math.round(root.m.gpuFanPct) + " %" : ""], "")
+
+    // ── row height (the groups below the fold) ──────────────────────────────
+    // Fixed since S9a: the hero owns the first screen and the rows no longer
+    // split the viewport — a window too short for them scrolls. 359 is the
+    // height the 1280 x 1000 card used to give them ((868 - 126 - 24) / 2),
+    // kept so S9b restyles them from the same geometry.
     readonly property int softwareStripH: 126
-    readonly property real rowH: Math.max(180, (flick.height - softwareStripH - 2 * Config.ControlConfig.space3) / 2)
+    readonly property int rowH: 359
+
 
 
     // =========================================================================
@@ -315,130 +480,13 @@ Item {
     // =========================================================================
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Config.ControlConfig.space4
-        spacing: Config.ControlConfig.space3
-
-        // ── COMMAND STRIP (mockup header centre/right: node · profile ·
-        // owner · live clock; the window shell carries the power actions, so
-        // those are not duplicated here. The OWNER chip is the operator's
-        // name and role, moved here from the masthead in S5; the page's hero
-        // restyles them) ──────────────────────────────────────────────────────
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 24
-            readonly property color chipBg: Qt.rgba(root.cSurface.r, root.cSurface.g, root.cSurface.b, 0.5)
-            Row {
-                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                spacing: Config.ControlConfig.space2
-                Rectangle {
-                    height: 20; width: nodeRow.implicitWidth + 16; radius: 10
-                    color: parent.parent.chipBg; border.color: root.cOutline; border.width: 1
-                    Row {
-                        id: nodeRow
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Text { text: "NODE:"; color: root.cDim; font.family: root.fontM; font.pixelSize: 8; font.letterSpacing: 1; anchors.verticalCenter: parent.verticalCenter }
-                        Text {
-                            text: (root.m && root.m.hostname && root.m.hostname !== "unknown") ? root.m.hostname.toUpperCase() : "—"
-                            color: root.cPrimary; font.family: root.fontM; font.pixelSize: 9; font.bold: true
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-                }
-                Rectangle {
-                    height: 20; width: profRow.implicitWidth + 16; radius: 10
-                    color: parent.parent.chipBg; border.color: root.cOutline; border.width: 1
-                    Row {
-                        id: profRow
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Text { text: "PROFILE:"; color: root.cDim; font.family: root.fontM; font.pixelSize: 8; font.letterSpacing: 1; anchors.verticalCenter: parent.verticalCenter }
-                        Text {
-                            text: (root.m && root.m.osCodename) ? root.m.osCodename.toUpperCase() : "—"
-                            color: root.cAccent2; font.family: root.fontM; font.pixelSize: 9; font.bold: true
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-                }
-                Rectangle {
-                    height: 20; width: ownerRow.implicitWidth + 16; radius: 10
-                    color: parent.parent.chipBg; border.color: root.cOutline; border.width: 1
-                    Row {
-                        id: ownerRow
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Text { text: "OWNER:"; color: root.cDim; font.family: root.fontM; font.pixelSize: 8; font.letterSpacing: 1; anchors.verticalCenter: parent.verticalCenter }
-                        Text {
-                            text: (root.userName + " · " + root.roleText).toUpperCase()
-                            color: root.cPrimary; font.family: root.fontM; font.pixelSize: 9; font.bold: true
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-                }
-            }
-            Row {
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                spacing: 8
-                Text {
-                    text: Qt.formatDateTime(root.hudNow, "dddd").toUpperCase()
-                    color: root.cDim; font.family: root.fontM; font.pixelSize: 9
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Text {
-                    text: Qt.formatDateTime(root.hudNow, "HH:mm:ss")
-                    color: root.cText; font.family: root.fontM; font.pixelSize: 11; font.bold: true; font.letterSpacing: 1
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Rectangle { width: 1; height: 14; color: root.cBorder; anchors.verticalCenter: parent.verticalCenter }
-                Rectangle {
-                    // Bell (mockup header): opens the bar's notification
-                    // center through the HostBridge ncToggle hook. Drawn as a
-                    // Canvas — plain JetBrains Mono has no bell glyph.
-                    id: bellBtn
-                    width: 24; height: 24; radius: 6
-                    visible: Services.HostBridge.ncToggle !== null
-                    color: bellMa.containsMouse
-                           ? Qt.rgba(root.cPrimary.r, root.cPrimary.g, root.cPrimary.b, 0.15)
-                           : Qt.rgba(root.cSurface.r, root.cSurface.g, root.cSurface.b, 0.5)
-                    border.color: bellMa.containsMouse ? Qt.rgba(root.cPrimary.r, root.cPrimary.g, root.cPrimary.b, 0.6) : root.cOutline
-                    border.width: 1
-                    Behavior on border.color { ColorAnimation { duration: 120 } }
-                    Canvas {
-                        anchors.centerIn: parent
-                        width: 12; height: 13
-                        property color strokeColor: bellMa.containsMouse ? root.cPrimary : root.cDim
-                        onStrokeColorChanged: requestPaint()
-                        onPaint: {
-                            var ctx = getContext("2d")
-                            ctx.reset()
-                            ctx.strokeStyle = strokeColor.toString()
-                            ctx.lineWidth = 1.4
-                            ctx.lineJoin = "round"
-                            ctx.lineCap = "round"
-                            ctx.beginPath()
-                            ctx.moveTo(2, 9)
-                            ctx.lineTo(2, 7.5)
-                            ctx.arc(6, 7.5, 4, Math.PI, 0)
-                            ctx.lineTo(10, 9)
-                            ctx.lineTo(11, 10.5)
-                            ctx.lineTo(1, 10.5)
-                            ctx.closePath()
-                            ctx.stroke()
-                            ctx.beginPath()
-                            ctx.arc(6, 12, 1.1, 0, Math.PI)
-                            ctx.stroke()
-                        }
-                    }
-                    MouseArea {
-                        id: bellMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: if (Services.HostBridge.ncToggle) Services.HostBridge.ncToggle()
-                    }
-                }
-            }
-        }
+        // Page inset: 24 left / 8 right (the index's edge gets the air), a
+        // large step top and bottom
+        anchors.leftMargin: Config.Tokens.spacingXl
+        anchors.rightMargin: Config.Tokens.spacingSm
+        anchors.topMargin: Config.Tokens.spacingLg
+        anchors.bottomMargin: Config.Tokens.spacingLg
+        spacing: Config.Tokens.spacingMd
 
         // ---- card rows (scrollable on the 480px-floor viewport) ----
         Flickable {
@@ -458,18 +506,345 @@ Item {
                 spacing: Config.ControlConfig.space3
 
                 // ═════════════════════════════════════════════════════════
-                // ROW 1 — HARDWARE (8) · WALLPAPER (4)
+                // FIRST SCREEN — the hero row; the fold is its bottom edge
+                // ═════════════════════════════════════════════════════════
+                Item {
+                    id: firstScreen
+                    Layout.fillWidth: true
+                    // As tall as the viewport when the viewport is the taller
+                    // of the two, so the groups below begin at the fold; a
+                    // viewport too short for the hero scrolls instead
+                    Layout.preferredHeight: Math.max(heroCol.implicitHeight + 2 * Config.Tokens.spacingLg,
+                                                     flick.height)
+                    // The figure's column: a third of the page, never a mere strip
+                    readonly property int figureWidth: Math.max(240, Math.round(width * 0.36))
+
+                    ColumnLayout {
+                        id: heroCol
+                        anchors { left: parent.left; right: parent.right }
+                        // Ryoku's room rule (Home.qml): a column shorter than
+                        // its plate sits centred, so the air is above and below
+                        // alike instead of one void under the last block
+                        y: Math.max(Config.Tokens.spacingLg,
+                                    Math.round((firstScreen.height - heroCol.implicitHeight) / 2))
+                        spacing: Config.Tokens.spacingXl
+
+                        // ── who ──────────────────────────────────────────────
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Config.Tokens.spacingXs
+
+                            // the name, and on its baseline the clock + bell
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Config.Tokens.spacingLg
+
+                                Text {
+                                    text: root.heroName
+                                    font.family: Config.SettingsConfig.fontFamily
+                                    font.pixelSize: Config.SettingsConfig.fontSizeDisplay
+                                    font.bold: true
+                                    font.features: { "tnum": 1 }
+                                    color: Config.ThemeConfig.colors.text
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.alignment: Qt.AlignBaseline
+                                }
+
+                                // the shell's clock; SYS INFO may show seconds
+                                Text {
+                                    text: Qt.formatDateTime(root.hudNow, "dddd").toUpperCase()
+                                    font.family: Config.ControlConfig.fontNerd
+                                    font.pixelSize: Config.SettingsConfig.fontSizeSmall
+                                    font.letterSpacing: 1
+                                    color: Config.ThemeConfig.colors.textDim
+                                    Layout.alignment: Qt.AlignBaseline
+                                }
+                                Text {
+                                    id: clockText
+                                    text: Qt.formatDateTime(root.hudNow, "HH:mm:ss")
+                                    font.family: Config.ControlConfig.fontNerd
+                                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                    font.features: { "tnum": 1 }
+                                    color: Config.ThemeConfig.colors.text
+                                    Layout.alignment: Qt.AlignBaseline
+                                }
+
+                                // Bell (the old command strip's): opens the
+                                // bar's notification center through the
+                                // HostBridge ncToggle hook. Drawn as a Canvas —
+                                // plain JetBrains Mono has no bell glyph.
+                                Rectangle {
+                                    id: bellBtn
+                                    visible: Services.HostBridge.ncToggle !== null
+                                    width: Config.Tokens.spacingXl
+                                    height: Config.Tokens.spacingXl
+                                    radius: 0
+                                    color: bellMa.pressed
+                                           ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.10)
+                                           : bellMa.containsMouse
+                                           ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.06)
+                                           : "transparent"
+                                    border.color: bellMa.containsMouse ? Config.ThemeConfig.colors.outline
+                                                                        : Config.ThemeConfig.colors.outlineVariant
+                                    border.width: 1
+                                    Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                                    Behavior on border.color { ColorAnimation { duration: Config.MotionConfig.snap } }
+                                    Layout.alignment: Qt.AlignBottom
+
+                                    Canvas {
+                                        anchors.centerIn: parent
+                                        width: 12; height: 13
+                                        property color strokeColor: bellMa.containsMouse
+                                                                   ? Config.ThemeConfig.colors.text
+                                                                   : Config.ThemeConfig.colors.textDim
+                                        onStrokeColorChanged: requestPaint()
+                                        onPaint: {
+                                            var ctx = getContext("2d")
+                                            ctx.reset()
+                                            ctx.strokeStyle = strokeColor.toString()
+                                            ctx.lineWidth = 1.4
+                                            ctx.lineJoin = "round"
+                                            ctx.lineCap = "round"
+                                            ctx.beginPath()
+                                            ctx.moveTo(2, 9)
+                                            ctx.lineTo(2, 7.5)
+                                            ctx.arc(6, 7.5, 4, Math.PI, 0)
+                                            ctx.lineTo(10, 9)
+                                            ctx.lineTo(11, 10.5)
+                                            ctx.lineTo(1, 10.5)
+                                            ctx.closePath()
+                                            ctx.stroke()
+                                            ctx.beginPath()
+                                            ctx.arc(6, 12, 1.1, 0, Math.PI)
+                                            ctx.stroke()
+                                        }
+                                    }
+                                    MouseArea {
+                                        id: bellMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (Services.HostBridge.ncToggle) Services.HostBridge.ncToggle()
+                                    }
+                                }
+                            }
+
+                            // the operator: the datasheet's key · value
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Config.Tokens.spacingSm
+
+                                Text {
+                                    text: "OWNER"
+                                    font.family: Config.SettingsConfig.fontFamily
+                                    font.pixelSize: Config.SettingsConfig.fontSizeSmall
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                    color: Config.ThemeConfig.colors.textDim
+                                }
+                                Text {
+                                    text: root.userName + " \u00b7 " + root.roleText
+                                    font.family: Config.SettingsConfig.fontFamily
+                                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                    font.capitalization: Font.AllUppercase
+                                    font.features: { "tnum": 1 }
+                                    color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.70)
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                }
+                            }
+
+                            // the status line (uptime · nix generation). It
+                            // keeps its line while there is nothing to say
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: clockText.implicitHeight
+
+                                Text {
+                                    anchors { left: parent.left; right: parent.right }
+                                    visible: root.statusLine !== ""
+                                    text: root.statusLine
+                                    font.family: Config.ControlConfig.fontNerd
+                                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
+                                    font.bold: true
+                                    font.features: { "tnum": 1 }
+                                    color: Config.ThemeConfig.colors.textDim
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+
+                        // ── what: the datasheet, and beside it the figure ────
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Config.Tokens.spacingXl
+
+                            Components.Card {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                contentSpacing: Config.Tokens.spacingMd
+
+                                Components.SectionHeader {
+                                    Layout.fillWidth: true
+                                    title: "THIS COMPUTER"
+                                }
+
+                                // the standing facts
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Config.Tokens.spacingSm
+
+                                    Components.InfoStatRow {
+                                        Layout.fillWidth: true
+                                        label: "OS"
+                                        value: root.osText
+                                    }
+                                    Components.InfoStatRow {
+                                        Layout.fillWidth: true
+                                        label: "KERNEL"
+                                        value: root.kernelText
+                                    }
+                                    Components.InfoStatRow {
+                                        Layout.fillWidth: true
+                                        label: "BOARD"
+                                        value: root.boardText
+                                    }
+                                    Components.InfoStatRow {
+                                        Layout.fillWidth: true
+                                        label: "CPU"
+                                        value: root.cpuText
+                                    }
+                                    Components.InfoStatRow {
+                                        Layout.fillWidth: true
+                                        label: "GPU"
+                                        value: root.gpuText
+                                    }
+                                    Components.InfoStatRow {
+                                        Layout.fillWidth: true
+                                        label: "PACKAGES"
+                                        value: root.packagesText
+                                    }
+                                    Components.InfoStatRow {
+                                        Layout.fillWidth: true
+                                        label: "SHELL"
+                                        value: root.shellText
+                                    }
+                                    Components.InfoStatRow {
+                                        Layout.fillWidth: true
+                                        label: "OS AGE"
+                                        value: root.osAgeText
+                                    }
+                                    Components.InfoStatRow {
+                                        Layout.fillWidth: true
+                                        label: "INSTALLED"
+                                        value: root.installedText
+                                    }
+                                }
+
+                                // facts above, readings below
+                                Components.DotRule {
+                                    visible: true
+                                    Layout.fillWidth: true
+                                    dotColor: Config.ThemeConfig.colors.outlineVariant
+                                }
+
+                                // the live readings, 2 x 2, in two even cells. Nothing
+                                // is drawn that its source is not saying right now.
+                                // (A GridLayout, not a Grid: a tile is a Layout
+                                // itself, and sizing it from a Grid's width made
+                                // the Grid re-polish every frame.)
+                                GridLayout {
+                                    id: tilesGrid
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    columnSpacing: Config.Tokens.spacingSm
+                                    rowSpacing: Config.Tokens.spacingLg
+                                    uniformCellWidths: true
+                                    uniformCellHeights: true
+
+                                    Components.StatTile {
+                                        Layout.fillWidth: true
+                                        caption: "CPU"
+                                        value: root.cpuValue
+                                        unit: "%"
+                                        series: root.cpuSeries
+                                        capacity: root.historyCapacity
+                                        maximum: 100
+                                        sampleTime: root.cpuSampleTime
+                                        now: root.now
+                                        proof: root.cpuProof
+                                    }
+                                    Components.StatTile {
+                                        Layout.fillWidth: true
+                                        caption: "RAM"
+                                        value: root.ramValue
+                                        unit: "%"
+                                        series: root.memorySeries
+                                        capacity: root.historyCapacity
+                                        maximum: 100
+                                        sampleTime: root.memorySampleTime
+                                        now: root.now
+                                        proof: root.ramProof
+                                    }
+                                    Components.StatTile {
+                                        Layout.fillWidth: true
+                                        caption: "GPU"
+                                        value: root.gpuValue
+                                        unit: "%"
+                                        series: root.gpuSeries
+                                        capacity: root.historyCapacity
+                                        maximum: 100
+                                        sampleTime: root.gpuSampleTime
+                                        now: root.now
+                                        proof: root.gpuProof
+                                    }
+                                    Components.StatTile {
+                                        Layout.fillWidth: true
+                                        caption: "GPU TEMP"
+                                        value: root.gpuTempValue
+                                        unit: "\u00b0C"
+                                        // no ring of its own: the figure and
+                                        // its proof only (nothing invented)
+                                        series: root.noSeries
+                                        capacity: root.historyCapacity
+                                        sampleTime: root.gpuSampleTime
+                                        now: root.now
+                                        proof: root.gpuTempProof
+                                    }
+                                }
+                            }
+
+                            Components.ActiveWallpaperCard {
+                                id: wallpaperCard
+                                Layout.preferredWidth: firstScreen.figureWidth
+                                Layout.minimumWidth: firstScreen.figureWidth
+                                Layout.maximumWidth: firstScreen.figureWidth
+                                Layout.fillHeight: true
+                                onChangeRequested: root.wallpaperRequested()
+                            }
+                        }
+                    }
+                }
+
+                // ═════════════════════════════════════════════════════════
+                // BELOW THE FOLD — ROW 1 — HARDWARE TELEMETRY (the full row:
+                // the wallpaper card that shared it is the hero figure now)
                 // ═════════════════════════════════════════════════════════
                 Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: root.rowH - 30
-                    readonly property real unit: (width - 1 * Config.ControlConfig.space3) / 12
 
                     // ── HARDWARE TELEMETRY ────────────────────────────────
                     Rectangle {
                         id: hwCard
-                        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                        width: parent.unit * 8
+                        anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: parent.right }
                         color: Config.HudConfig.panel
                         border.color: root.cBorder; border.width: 1
                         radius: 0
@@ -485,7 +860,9 @@ Item {
                                 dotColor: root.cSecondary
                                 chipLabel: "REAL-TIME"
                                 chipColor: root.cSecondary
-                                chipPulse: true
+                                // a pulse only while something is in flight
+                                // (a profile pass) and the page is on screen
+                                chipPulse: root.profileBusy
                             }
 
                             RowLayout {
@@ -647,18 +1024,6 @@ Item {
                             }
                         }
                     }
-
-                    // ── ACTIVE WALLPAPER ─────────────────────────────────────
-                    Components.ActiveWallpaperCard {
-                        id: wallpaperCard
-                        anchors {
-                            left: hwCard.right; leftMargin: Config.ControlConfig.space3
-                            top: parent.top; bottom: parent.bottom
-                        }
-                        width: parent.unit * 4
-                        onChangeRequested: root.wallpaperRequested()
-                    }
-
                 }
 
                 // ═════════════════════════════════════════════════════════
@@ -777,14 +1142,16 @@ Item {
                             HudHeader {
                                 title: "NETWORK"
                                 dotColor: root.cSuccess
-                                pulse: true
+                                // pulses only while something is in flight
+                                // (a scan, a connect, a speed test)
+                                pulse: root.networkBusy
                                 chipLabel: {
                                     if (!root.net) return "OFFLINE"
                                     var st = root.net.connectionStatus
                                     return (st && st.connected) ? ((st.type === "wifi" ? "WLAN" : "ETH") + " LINK") : "OFFLINE"
                                 }
                                 chipColor: (root.net && root.net.connectionStatus && root.net.connectionStatus.connected) ? root.cSuccess : root.cErr
-                                chipPulse: root.net && root.net.connectionStatus && root.net.connectionStatus.connected
+                                chipPulse: root.networkBusy
                             }
 
                             ColumnLayout {
@@ -1323,14 +1690,10 @@ Item {
             Row {
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 spacing: 8
+                // A steady state, said in words: the dot does not blink
                 Rectangle {
                     width: 6; height: 6; radius: 3; color: root.cSuccess
                     anchors.verticalCenter: parent.verticalCenter
-                    SequentialAnimation on opacity {
-                        running: root.shown && root.visible; loops: Animation.Infinite
-                        NumberAnimation { from: 1; to: 0.25; duration: 1100 }
-                        NumberAnimation { from: 0.25; to: 1; duration: 1100 }
-                    }
                 }
                 Text {
                     text: "DAEMON ONLINE"

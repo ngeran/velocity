@@ -22,7 +22,8 @@
 //   shown-state (`active`), IPC `metrics lease <seconds>` (clamp ≤ 30s,
 //   lib/lease.mjs), the dashboard Core tab (`coreVisible`, set by its Loader)
 //   and the deepcool LCD probe (`lcdPresent`). Rings (cpuHistory/memoryHistory/
-//   gpuHistory) sample only while telemetryWanted (Core tab or LCD).
+//   gpuHistory) sample while a lease is held — the SYS INFO stat tiles draw
+//   them too; per-core rows and dmon stay on telemetryWanted.
 //
 //   History ring buffers are singleton-owned so charts survive the dashboard
 //   Loader teardown on panel close.
@@ -409,7 +410,7 @@ Item {
         }
         root._perCorePrev = prev
         root.perCoreLoad = perCore
-        if (root.telemetryWanted && root._cpuPrevTotal > 0)
+        if (root.leased && root._cpuPrevTotal > 0)
             root.cpuHistory = History.appendHistory(root.cpuHistory, Date.now(), root.cpuUsage,
                                                     root.historyWindowMs, root.historyMaxSamples)
     }
@@ -452,7 +453,7 @@ Item {
             root.memActiveAnonGiB = +((info["Active(anon)"] || 0) / 1048576).toFixed(2)
             root.memPageCacheGiB = +(((info["Cached"] || 0) + (info["Buffers"] || 0)) / 1048576).toFixed(2)
             root.memSlabGiB = +((info["Slab"] || 0) / 1048576).toFixed(2)
-            if (root.telemetryWanted)
+            if (root.leased)
                 root.memoryHistory = History.appendHistory(root.memoryHistory, Date.now(), root.ramPct,
                                                             root.historyWindowMs, root.historyMaxSamples)
         }
@@ -535,7 +536,7 @@ Item {
                 if (p.powerLimitW !== undefined) root.gpuPowerLimitW = p.powerLimitW
                 if (p.seen) {
                     root._gpuSeen = true
-                    if (root.telemetryWanted)
+                    if (root.leased)
                         root.gpuHistory = History.appendHistory(root.gpuHistory, Date.now(),
                                                                 root.gpuUsagePct, 120000, 130)
                 }

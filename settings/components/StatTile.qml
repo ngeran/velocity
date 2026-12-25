@@ -2,28 +2,31 @@
 // StatTile.qml — one live figure: caption, value, chart, proof line
 // =============================================================================
 // The stat tile of draft §3.4 (Ryoku Home.qml:1030-1075, adapted to our
-// primitives). TELEMETRY says what is happening; SYS INFO says what happened,
-// and a tile is the "what happened": one figure over its history.
+// primitives; PLAN "Stat tiles"). TELEMETRY says what is happening; SYS INFO
+// says what happened, and a tile is the "what happened": one figure over its
+// history.
 //
-//   CPU                              [trailing: a StatusBadge]
+//   CPU
 //   23 %
 //   [synced Sparkline, 44 px, newest sample at the right edge]
-//   UPDATED JUST NOW
+//   62 °C · 4.80 GHZ · UPDATED JUST NOW
 //
-//   caption  word face, 11 px bold caps, textDim, 1 px tracking
+//   caption  word face, 12 px bold caps, textDim, 1 px tracking
 //   value    value face, 18 px bold, tabular figures, `text`; the unit after
-//            it in 11 px `textDim`
+//            it in 11 px `textDim`. The default, an em dash, is the blank:
+//            the caller hands it whenever its source is not live, so a tile
+//            never shows a stale or invented figure
 //   chart    the synced Sparkline over `series`. Its stroke is the theme
 //            accent — a gauge takes its ink from the active scheme (owner's
 //            rule, 2026-12-24) — and there is no area fill: the accent is the
-//            line and nothing more. A metric without a history ring shows
-//            value and proof only; nothing is invented to fill the band.
-//   proof    11 px `textDim`. `UPDATED <AGE>` when the source gives a real
-//            last-sample time — the age is measured on the caller's clock
-//            against that timestamp, never counted by a timer — else the
-//            caller's qualifier, else no line. The line keeps its height
-//            while empty, so a grid of tiles stays even and nothing jumps
-//            when data arrives.
+//            line and nothing more. An empty `series` draws nothing and keeps
+//            the band's height, so a grid of tiles stays even
+//   proof    value face, 11 px `textDim`: the caller's qualifier, then
+//            `UPDATED <AGE>` once the source gives a real last-sample time.
+//            The age is measured on the caller's clock against that
+//            timestamp — never counted by a timer — and with no sample time
+//            the tile claims none. The line keeps its height while empty, so
+//            nothing jumps when data arrives.
 //
 // Nothing here moves on its own. The value snaps on every sample (no
 // count-up, no entrance); the only motion is the Sparkline's own one-step
@@ -32,12 +35,11 @@
 // the liveness gate — hand an empty `series` while the page is hidden and
 // nothing under the tile changes at all.
 //
-// The grid is the caller's: 4 per row when the width allows (>= 4 x 112 +
-// 3 x 8), else 2; 8 px gutters (Config.Tokens.spacingSm).
+// The grid is the caller's. SYS INFO lays its four out 2 × 2.
 //
 // PUBLIC API:
 //   property string caption        typed in caps
-//   property string value          the figure (default: an em dash = no reading)
+//   property string value          the figure (default: an em dash = the blank)
 //   property string unit           the suffix after the value ("" = none)
 //   property var series            numbers, oldest -> newest; [] = no samples
 //   property int capacity          the chart's window: the source's ring
@@ -51,8 +53,7 @@
 //                                  (0 = the source exposes no sample time)
 //   property date now              the caller's clock (the card's one clock);
 //                                  unset, the tile never claims an age
-//   property string proof          the tile's real qualifier, drawn while there
-//                                  is no sample time ("" = no line)
+//   property string proof          the tile's real qualifier ("" = none)
 //   property color ink             the chart's stroke (the theme accent)
 //   default property alias trailing   the slot right of the caption (a
 //                                  StatusBadge); empty takes no gap
@@ -83,20 +84,24 @@ ColumnLayout {
 
     readonly property int chartHeight: 44
 
-    // A real age only: the sample's own timestamp against the caller's
-    // clock. The clock can sit one tick behind a sample stamped between two
-    // ticks — clamped, so an age is never negative and never missing for
-    // that one second.
+    // The qualifier, then the age — a real one only: the sample's own
+    // timestamp against the caller's clock. The clock can sit one tick behind
+    // a sample stamped between two ticks — clamped, so an age is never
+    // negative and never missing for that one second. While no sample time
+    // is set the binding never reads the clock, so it costs nothing a tick.
     readonly property string proofLine: {
+        var parts = []
+        if (root.proof !== "")
+            parts.push(root.proof)
         if (root.sampleTime > 0) {
             var at = root.now.getTime()
             if (!isNaN(at)) {
                 var age = Age.ageLabel(root.sampleTime, Math.max(at, root.sampleTime))
                 if (age !== "")
-                    return "UPDATED " + age.toUpperCase()
+                    parts.push("UPDATED " + age.toUpperCase())
             }
         }
-        return root.proof
+        return parts.join(" \u00b7 ")
     }
 
     spacing: Config.Tokens.spacingXs
@@ -106,11 +111,16 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Config.Tokens.spacingXs
 
+        // The caption fills its row (there is no leader to give the slack
+        // to) and elides only when the tile is narrower than its words.
+        // Not capped at its own implicitWidth: a Layout may hand the Text a
+        // whole-pixel width below that fraction, and an eliding Text a hair
+        // too narrow elides ("CPU" -> "C...").
         Text {
             id: captionText
             text: root.caption
             font.family: Config.SettingsConfig.fontFamily
-            font.pixelSize: Config.SettingsConfig.fontSizeSmall
+            font.pixelSize: Config.SettingsConfig.fontSizeLabel
             font.bold: true
             font.letterSpacing: 1
             font.capitalization: Font.AllUppercase
@@ -118,7 +128,6 @@ ColumnLayout {
             elide: Text.ElideRight
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.maximumWidth: captionText.implicitWidth
         }
 
         // Trailing slot; hidden while empty, so it adds no gap
@@ -172,17 +181,24 @@ ColumnLayout {
         maxEaseDuration: Config.MotionConfig.flap
     }
 
-    // The proof line. Its height is kept while empty (grid rows stay even)
+    // The proof line. Its height is the line's whether or not it has words
+    // (grid rows stay even): the text's own when it measures one, else the
+    // font's line height
     Item {
         Layout.fillWidth: true
-        Layout.preferredHeight: proofText.implicitHeight
+        Layout.preferredHeight: Math.max(proofText.implicitHeight, proofFont.height)
+
+        FontMetrics {
+            id: proofFont
+            font: proofText.font
+        }
 
         Text {
             id: proofText
             anchors { left: parent.left; right: parent.right }
             visible: root.proofLine !== ""
             text: root.proofLine
-            font.family: Config.SettingsConfig.fontFamily
+            font.family: Config.ControlConfig.fontNerd
             font.pixelSize: Config.SettingsConfig.fontSizeSmall
             font.features: { "tnum": 1 }
             color: Config.ThemeConfig.colors.textDim

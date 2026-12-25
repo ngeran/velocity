@@ -52,7 +52,9 @@ RowLayout {
         elide: Text.ElideRight
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.maximumWidth: titleText.implicitWidth
+        // Rounded up: a fractional implicitWidth would hand the Text a width
+        // one pixel under its text, and it would elide.
+        Layout.maximumWidth: Math.ceil(titleText.implicitWidth)
         Layout.alignment: Qt.AlignVCenter
     }
 
@@ -82,7 +84,7 @@ RowLayout {
         elide: Text.ElideRight
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.maximumWidth: valueText.implicitWidth
+        Layout.maximumWidth: Math.ceil(valueText.implicitWidth)
         Layout.alignment: Qt.AlignVCenter
     }
 

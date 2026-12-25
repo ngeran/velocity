@@ -47,7 +47,8 @@ RowLayout {
     // the leader owns. (A plain item is rigid: a row too narrow for it
     // overflows its column and drags every sibling row out with it.) With the
     // leader off the cap lifts, and the key carries the value to the right
-    // edge.
+    // edge. The cap is rounded UP: implicitWidth is fractional, the layout
+    // hands out whole pixels, and a width one pixel under the text elides it.
     Text {
         id: labelText
         text: root.label
@@ -60,7 +61,7 @@ RowLayout {
         elide: Text.ElideRight
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.maximumWidth: root.rule ? labelText.implicitWidth : Infinity
+        Layout.maximumWidth: root.rule ? Math.ceil(labelText.implicitWidth) : Infinity
     }
 
     // Leader. `visible` must stay independent of the laid-out width — a
@@ -87,7 +88,7 @@ RowLayout {
         elide: Text.ElideMiddle
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.maximumWidth: valueText.implicitWidth
+        Layout.maximumWidth: Math.ceil(valueText.implicitWidth)
     }
 
     // Trailing slot: hidden while empty, so it takes no gap
