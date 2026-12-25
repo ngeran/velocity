@@ -19,7 +19,7 @@
 //
 // PLUGINS › inside the body jumps to the dashboard's own plugin manager
 // (CONTROL › plugins) via the shell root passed down as `dash` — the same
-// convention as TerminalBody.dash's cross-tab jump links.
+// S18b (settings redesign): type on the tokens (the hosted body is bar-tree code).
 // =============================================================================
 
 import QtQuick
@@ -95,7 +95,7 @@ Item {
                           ? "bar body unavailable (no disk URL)"
                           : "bar body failed to load — see journal"
                     color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 11
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel
                 }
             }
         }

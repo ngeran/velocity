@@ -14,6 +14,9 @@
 //
 // All probes are one-shot Processes kicked on first show + the REFRESH button;
 // each renders an honest "—" until its answer lands.
+// S18b (settings redesign): a probe run needs the pane shown AND the window
+// up (Config.SharedState.dashboardVisible) — it catches up once when the
+// window opens on this pane; type on the tokens.
 // =============================================================================
 
 import Quickshell
@@ -41,7 +44,17 @@ Item {
     property var tools: null              // {ok, verdict, missing:[{tool,tier,note}]}
     property var fonts: null              // [{family,found,count}]
 
-    onVisibleChanged: if (visible) root.refreshAll()
+    // S18b — probes run only while SHOWN: this pane's `visible` can flip
+    // while the window is hidden (an IPC section switch), which used to
+    // spawn processes nobody was looking at. The dashboard gate closes that;
+    // the Connections below lets the pane catch up when the window opens on it.
+    onVisibleChanged: if (visible && Config.SharedState.dashboardVisible) root.refreshAll()
+    Connections {
+        target: Config.SharedState
+        function onDashboardVisibleChanged() {
+            if (Config.SharedState.dashboardVisible && root.visible) root.refreshAll()
+        }
+    }
 
     function refreshAll() {
         root._loaded = false
@@ -169,7 +182,7 @@ Item {
         Text {
             text: label
             color: Config.ThemeConfig.colors.textDim
-            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
             font.bold: true; font.letterSpacing: 1.0
             Layout.fillWidth: true
             Layout.minimumWidth: 0
@@ -215,7 +228,7 @@ Item {
                           ? "no summary yet — run tools/check-runtime from a terminal (it restarts the bar, so this page never runs it)"
                           : "reading " + root.statePath + " …"
                     color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     wrapMode: Text.Wrap
                 }
                 StatRow { label: "BOOT WARNINGS"; kind: root.lastRun !== null && Number(root.lastRun.warnings) === 0 ? "ok" : "err"
@@ -250,7 +263,7 @@ Item {
                         Text {
                             text: unit.name
                             color: Config.ThemeConfig.colors.text
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 11; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel; font.bold: true
                             Layout.fillWidth: true; Layout.minimumWidth: 0
                             elide: Text.ElideRight
                         }
@@ -289,7 +302,7 @@ Item {
                           ? "running tools/check-tools …"
                           : "every gated tool resolves in the session PATH"
                     color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                 }
                 Repeater {
                     model: root.tools === null ? [] : root.tools.missing
@@ -300,18 +313,18 @@ Item {
                         Text {
                             text: miss.tool
                             color: Config.ThemeConfig.colors.warning
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10; font.bold: true
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                             Layout.minimumWidth: 0
                         }
                         Text {
                             text: miss.tier
                             color: Config.ThemeConfig.colors.textDim
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                         }
                         Text {
                             text: miss.note
                             color: Config.ThemeConfig.colors.textDim
-                            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                             elide: Text.ElideRight
                             Layout.fillWidth: true; Layout.minimumWidth: 0
                         }
@@ -322,7 +335,7 @@ Item {
                     visible: root.tools !== null && root.tools.verdict !== ""
                     text: root.tools === null ? "" : root.tools.verdict
                     color: Config.ThemeConfig.colors.textDim; opacity: 0.7
-                    font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     wrapMode: Text.Wrap
                 }
             }
@@ -352,7 +365,7 @@ Item {
                     Layout.fillWidth: true
                     text: "the bar names these families (BarConfig fontFamily/fontNerd) — a MISS renders fallback boxes"
                     color: Config.ThemeConfig.colors.textDim; opacity: 0.7
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                 }
             }
         }

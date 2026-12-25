@@ -7,7 +7,7 @@
 // (clear-as-timestamp): RESTORE brings the hidden rows back, so the undo
 // button shows only while something is actually hidden. The history list is
 // the reaper's archive (read notifications that expired — capped, newest
-// first; rows carry appName/summary/ts/urgency).
+// S18b (settings redesign): type on the tokens; text fields are square (Q6).
 // =============================================================================
 
 import QtQuick
@@ -101,15 +101,15 @@ Item {
                     Text {
                         text: "DO NOT DISTURB"
                         color: Config.ThemeConfig.colors.text
-                        font.family: Config.ControlConfig.fontMono
-                        font.pixelSize: 11; font.bold: true
+                        font.family: Config.ControlConfig.fontNerd
+                        font.pixelSize: Config.ControlConfig.fontLabel; font.bold: true
                     }
                     Text {
                         text: root.n !== null && root.n.dnd
                               ? "popups suppressed — arrivals still land in the panel"
                               : "popups shown for every arrival"
                         color: Config.ThemeConfig.colors.textDim
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                         elide: Text.ElideRight
                         Layout.fillWidth: true; Layout.minimumWidth: 0
                     }
@@ -133,7 +133,7 @@ Item {
                     Text {
                         text: "SCHEDULE"
                         color: Config.ThemeConfig.colors.textDim
-                        font.family: Config.Tokens.fontMono; font.pixelSize: 10
+                        font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                         font.letterSpacing: 1.2; font.bold: true
                     }
                     Text {
@@ -144,7 +144,7 @@ Item {
                             return root.n.dnd ? w + " · active" : w
                         }
                         color: Config.ThemeConfig.colors.textDim; opacity: 0.7
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     }
                 }
                 Item { Layout.fillWidth: true }
@@ -152,20 +152,20 @@ Item {
                 Text {
                     text: "FROM"
                     color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.Tokens.fontMono; font.pixelSize: 10
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     font.letterSpacing: 1
                 }
                 TextField {
                     id: startField
                     inputMask: "00:00"
                     maximumLength: 5
-                    font.family: Config.Tokens.fontMono; font.pixelSize: 11
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel
                     color: Config.ThemeConfig.colors.text
                     horizontalAlignment: TextInput.AlignHCenter
                     implicitWidth: 58; implicitHeight: 24
                     background: Rectangle {
                         color: Config.ThemeConfig.colors.surfaceVariant
-                        radius: 4
+                        radius: 0   // Square Rule (Q6)
                         border.width: 1
                         border.color: startField.activeFocus
                                       ? Config.ControlConfig.accent
@@ -176,20 +176,20 @@ Item {
                 Text {
                     text: "TO"
                     color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.Tokens.fontMono; font.pixelSize: 10
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                     font.letterSpacing: 1
                 }
                 TextField {
                     id: endField
                     inputMask: "00:00"
                     maximumLength: 5
-                    font.family: Config.Tokens.fontMono; font.pixelSize: 11
+                    font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel
                     color: Config.ThemeConfig.colors.text
                     horizontalAlignment: TextInput.AlignHCenter
                     implicitWidth: 58; implicitHeight: 24
                     background: Rectangle {
                         color: Config.ThemeConfig.colors.surfaceVariant
-                        radius: 4
+                        radius: 0   // Square Rule (Q6)
                         border.width: 1
                         border.color: endField.activeFocus
                                       ? Config.ControlConfig.accent
@@ -225,7 +225,7 @@ Item {
                 Text {
                     text: "clear hides — the archive below keeps expired rows"
                     color: Config.ThemeConfig.colors.textDim; opacity: 0.7
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                 }
             }
         }
@@ -254,7 +254,7 @@ Item {
                     text: root.n === null ? "bar services not attached"
                           : "no archived notifications — read rows land here when they expire"
                     color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 11
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                 }
 
                 ListView {
@@ -281,7 +281,7 @@ Item {
                             width: root._whenW
                             text: root._when(ts)
                             color: Config.ThemeConfig.colors.textDim
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                             horizontalAlignment: Text.AlignRight
                         }
                     }
@@ -310,7 +310,7 @@ Item {
             Layout.fillWidth: true
             text: "history is in-memory (capped at " + (root.n !== null ? root.n.historyMax : 50) + ") · expired = read rows the reaper archived"
             color: Config.ThemeConfig.colors.textDim; opacity: 0.7
-            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
         }
     }
 }

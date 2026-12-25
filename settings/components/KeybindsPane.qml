@@ -7,7 +7,7 @@
 // checkouts without the HM render fall back to the embedded copy in
 // ../lib/keybinds-default.mjs (synced from shared/; check-ipc keeps it in
 // lockstep with the json). Nothing here writes — the nix module is the
-// writer; reload-after-omni-apply is why watchChanges is on.
+// S18b (settings redesign): type on the tokens; key pills are square (Q6).
 // =============================================================================
 
 import Quickshell
@@ -131,7 +131,7 @@ Item {
                                         Rectangle {
                                             Layout.preferredWidth: keyLbl.implicitWidth + 16
                                             Layout.preferredHeight: 20
-                                            radius: Config.ControlConfig.radiusPill
+                                            radius: 0   // Square Rule (Q6)
                                             color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.surface, 0.6)
                                             border.color: Config.ThemeConfig.colors.outlineVariant
                                             border.width: 1
@@ -140,8 +140,8 @@ Item {
                                                 anchors.centerIn: parent
                                                 text: row.bind.key
                                                 color: Config.ThemeConfig.colors.text
-                                                font.family: Config.ControlConfig.fontMono
-                                                font.pixelSize: 9; font.bold: true
+                                                font.family: Config.ControlConfig.fontNerd
+                                                font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                                             }
                                         }
                                         Text {
@@ -152,16 +152,16 @@ Item {
                                                    ? Config.ThemeConfig.colors.textDim
                                                    : Config.ThemeConfig.colors.text
                                             opacity: row.bind.available === false ? 0.55 : 1.0
-                                            font.family: Config.ControlConfig.fontSans
-                                            font.pixelSize: 11
+                                            font.family: Config.SettingsConfig.fontFamily
+                                            font.pixelSize: Config.SettingsConfig.fontSizeSmall
                                             elide: Text.ElideRight
                                         }
                                         Text {
                                             visible: row.bind.available === false
                                             text: "P7"
                                             color: Config.ThemeConfig.colors.textDim
-                                            font.family: Config.ControlConfig.fontMono
-                                            font.pixelSize: 9; font.bold: true
+                                            font.family: Config.ControlConfig.fontNerd
+                                            font.pixelSize: Config.ControlConfig.fontSmall; font.bold: true
                                         }
                                     }
                                 }
@@ -193,7 +193,7 @@ Item {
             Layout.fillWidth: true
             text: "keybinds are owned by omni-nix (tools/keybinds-default.json → velocity-binds.lua) · edits land on the next omni-apply"
             color: Config.ThemeConfig.colors.textDim; opacity: 0.7
-            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
         }
     }
 }

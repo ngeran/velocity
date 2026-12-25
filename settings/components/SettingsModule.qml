@@ -6,11 +6,12 @@
 // numbered index, not in a rail of this page's own — see WHERE THE SECTIONS
 // ARE SWITCHED at the end of this header. The
 // dense DESKTOP pane scrolls internally via ScrollColumn — it can
-// hold more rows than the smallest viewport (480px card floor) can fit;
+// hold more rows than the smallest viewport (the 880 px card floor) can fit;
 // unclipped they used to paint outside the settings window. Extracted from
 // SettingsWindowShell's inline ~730-line
 // Flickable block; every write path is byte-identical:
-//   APPEARANCE — animation speed, corner radius   (SettingsConfigService + saveSettings)
+//   APPEARANCE — animation speed   (SettingsConfigService + saveSettings; the
+//                corner-radius control left the UI in S18b, Q6)
 //   DESKTOP    — Hyprland blur/shadows/gaps/borders/opacity (HyprSettingsService)
 //   + RESET TO DEFAULTS (resetToDefaults) and the "✓ APPLIED" toast (justSaved)
 // (The BAR pane hosts the bar tree's BarSettingsBody since P4.9 — the same
@@ -19,6 +20,11 @@
 // joined in P4.9 too. The IDLE & LOCK pane was
 // removed in P3.9 — hypridle is omni-nix-owned (D9), its config is a read-only
 // HM symlink and the runtime template writer was already inert.)
+//
+// S18b (settings redesign): SettingRow gained a leader (the datasheet row
+// idiom, InfoStatRow); the DESKTOP poll and the ABOUT probes run only while
+// their pane is on screen and the window is up; the panes ride the type
+// tokens and the Square Rule; the corner-radius control left APPEARANCE.
 //
 // WHERE THE SECTIONS ARE SWITCHED (Q8 — one numbered tree, as on CONTROL):
 //   labeled index    the SETTINGS sub-rows (SidebarNav, 06.1 … 06.6). A click
@@ -42,10 +48,8 @@ Item {
     id: root
 
     onActiveChanged: {
-        // The DESKTOP pane follows Hyprland instead of trusting the store —
-        // poll only while it is the pane on screen. Then publish the sub-page:
-        // the index marks the current 06.x leaf and the masthead names it.
-        Services.HyprSettingsService.watching = (active === "desktop")
+        // Publish the sub-page: the index marks the current 06.x leaf and the
+        // masthead names it.
         Config.SharedState.settingsSection = active
     }
 
@@ -54,7 +58,20 @@ Item {
     // The sub-page's INITIAL value ("appearance") is set at construction — no
     // change signal fires — so publish it here too, or the index shows no
     // current leaf the first time the tab opens on the default section.
-    Component.onCompleted: Config.SharedState.settingsSection = root.active
+    Component.onCompleted: {
+        Config.SharedState.settingsSection = root.active
+        Services.HyprSettingsService.watching = root.desktopOnScreen
+    }
+
+    // S18b — the DESKTOP pane follows Hyprland instead of trusting the store,
+    // so it polls only while that pane is ON SCREEN: the active section, this
+    // page shown and the window up. The section alone is not enough — `active`
+    // survives a tab switch and an IPC section switch while the window is
+    // hidden, and the poll kept running unseen. The service's timer is
+    // triggeredOnStart, so every rise here reads Hyprland once.
+    readonly property bool desktopOnScreen:
+        active === "desktop" && visible && Config.SharedState.dashboardVisible
+    onDesktopOnScreenChanged: Services.HyprSettingsService.watching = desktopOnScreen
 
     // SettingsWindowShell root — handed to the panes that jump tabs (the BAR
     // pane's PLUGINS › → CONTROL › plugins; TerminalBody.dash convention).
@@ -123,16 +140,16 @@ Item {
             anchors.top: parent.top; anchors.topMargin: Config.ControlConfig.space2
             anchors.right: parent.right; anchors.rightMargin: Config.ControlConfig.space2
             width: appliedLabel.implicitWidth + 24; height: 26
-            radius: Config.ControlConfig.radiusPill
+            radius: 0   // Square Rule (Q6)
             color: Config.ControlConfig.accent
             visible: Services.SettingsConfigService.justSaved
             opacity: Services.SettingsConfigService.justSaved ? 1.0 : 0.0
-            Behavior on opacity { NumberAnimation { duration: 180 } }
+            Behavior on opacity { NumberAnimation { duration: Config.MotionConfig.snap } }
             Text {
                 id: appliedLabel; anchors.centerIn: parent
-                text: "✓ APPLIED"
+                text: "\u2713 APPLIED"
                 color: Config.ThemeConfig.colors.background
-                font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                 font.bold: true; font.letterSpacing: 1.0
             }
         }
@@ -161,31 +178,47 @@ Item {
             Component.onDestruction: Services.SearchIndex.unregister(this)
             RowLayout {
                 Layout.fillWidth: true
-                // ControlRow doctrine: the text column is the ONLY party that
-                // shrinks — label elides before value/reset lose their place.
+                // ControlRow doctrine: the label and the leader are the ONLY
+                // parties that shrink — the label elides (capped at its own
+                // width, so any slack goes to the leader) before the value or
+                // the reset chip lose their place.
                 Text {
                     text: label
                     color: Config.ThemeConfig.colors.textDim
-                    font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     font.bold: true; font.letterSpacing: 1.0
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
+                    Layout.maximumWidth: Math.ceil(implicitWidth)
                     elide: Text.ElideRight
                 }
-                Text { visible: changed; text: "●"; color: Config.ThemeConfig.colors.warning
-                    font.pixelSize: 10 }
+                // S18b: the leader — the datasheet row idiom (InfoStatRow). It
+                // takes the slack between the label and the value. `visible`
+                // must stay true: DotRule's own binding is `width > 0`, and a
+                // layout never sizes an invisible item (it would stay at 0 for
+                // good). Two dots need 8 px; shorter: faded.
+                DotRule {
+                    visible: true
+                    opacity: width >= 8 ? 1 : 0
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    dotColor: Config.ThemeConfig.colors.outlineVariant
+                }
+                Text { visible: changed; text: "\u25CF"; color: Config.ThemeConfig.colors.warning
+                    font.pixelSize: Config.ControlConfig.fontSmall }
                 Text { text: value; color: Config.ThemeConfig.colors.text
-                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: 13; font.bold: true }
+                    font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeLabel; font.bold: true
+                    font.features: { "tnum": 1 } }
                 Rectangle {
                     visible: changed
                     width: resetLbl.implicitWidth + 14; height: 20
-                    radius: height / 2
+                    radius: 0   // Square Rule (Q6)
                     color: resetArea.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.error, 0.16) : "transparent"
                     border.color: Config.ThemeConfig.colors.error; border.width: 1
                     Text { id: resetLbl; anchors.centerIn: parent
                         text: "RESET"
                         color: Config.ThemeConfig.colors.error
-                        font.family: Config.ControlConfig.fontMono; font.pixelSize: 9
+                        font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                         font.bold: true; font.letterSpacing: 0.8 }
                     MouseArea { id: resetArea; anchors.fill: parent
                         hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -280,13 +313,13 @@ Item {
             property string title: ""
             text: title
             color: Config.ThemeConfig.colors.textDim; opacity: 0.8
-            font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+            font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
             font.bold: true; font.letterSpacing: 1.5
         }
 
         // ── ScrollColumn: clipped, wheel-scrollable card content ───────────
         // The DESKTOP/IDLE panes hold more rows than the smallest viewport
-        // (480px card floor) can fit — unclipped, they used to PAINT OUTSIDE
+        // (the 880 px card floor) can fit — unclipped, they used to PAINT OUTSIDE
         // the settings window. The indicator is a hand-rolled 3px bar (no
         // Controls import); revealItem() lets search navigation scroll the
         // target row into view.
@@ -337,7 +370,7 @@ Item {
             spacing: Config.ControlConfig.space4
 
             SettingsHeaderCard { Layout.fillWidth: true; eyebrow: "SETTINGS"; title: "Appearance"
-                subtitle: "Animation cadence and corner rounding" }
+                subtitle: "Animation cadence" }
 
             Card { variant: "core";
                 Layout.fillWidth: true
@@ -360,27 +393,19 @@ Item {
                             active: Services.SettingsConfigService.animationSpeed === "slow"
                             onPicked: { Services.SettingsConfigService.animationSpeed = "slow"; Services.SettingsConfigService.saveSettings() } }
                     }
-                    SettingRow {
-                        label: "CORNER RADIUS"
-                        section: "appearance"
-                        keywords: "rounding corners"
-                        value: Services.SettingsConfigService.cornerRadius + "px"
-                        Repeater {
-                            model: [0, 4, 8, 12]
-                            delegate: OptSeg {
-                                text: modelData + "px"
-                                radius: modelData          // preview the actual radius
-                                active: Services.SettingsConfigService.cornerRadius === modelData
-                                onPicked: { Services.SettingsConfigService.cornerRadius = modelData; Services.SettingsConfigService.saveSettings() }
-                            }
-                        }
-                    }
+                    // The CORNER RADIUS row left the UI in S18b (Q6, Square
+                    // Rule): every corner in this shell is square now, so a
+                    // rounding picker would offer nothing. The stored key is
+                    // untouched — SettingsConfigService.cornerRadius feeds
+                    // SettingsConfig.radius*, which one corner still reads (the
+                    // search palette, SettingsWindowShell) — and so is
+                    // saveSettings(); the row's search entry went with it.
                     Item { Layout.fillHeight: true }
                     // Keyboard navigation note (kept from the old banner)
                     Text { Layout.fillWidth: true
                         text: "Tab to navigate · Space/Enter to activate · Escape to close"
                         color: Config.ThemeConfig.colors.textDim; opacity: 0.7
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 10 }
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall }
                     // Reset — one-click escape hatch (moved here from the IDLE
                     // & LOCK pane, which was removed in P3.9 — D9)
                     RowLayout {
@@ -388,15 +413,15 @@ Item {
                         Item { Layout.fillWidth: true }
                         Rectangle {
                             width: resetLbl.implicitWidth + 20; height: 26
-                            radius: Config.ControlConfig.radiusPill
+                            radius: 0   // Square Rule (Q6)
                             color: resetMA.containsMouse ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.error, 0.16)
                                    : "transparent"
                             border.color: Config.ThemeConfig.colors.error; border.width: 1
-                            Behavior on color { ColorAnimation { duration: 100 } }
+                            Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
                             Text { id: resetLbl; anchors.centerIn: parent
                                 text: "RESET TO DEFAULTS"
                                 color: Config.ThemeConfig.colors.error
-                                font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                                font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                                 font.bold: true; font.letterSpacing: 0.8 }
                             MouseArea { id: resetMA; anchors.fill: parent
                                 hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -446,7 +471,7 @@ Item {
                         visible: Services.HyprSettingsService.lastError !== ""
                         text: Services.HyprSettingsService.lastError
                         color: Config.ThemeConfig.colors.error; wrapMode: Text.Wrap
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 10
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall
                     }
 
                     // Changed footer — count + the one destructive escape hatch.
@@ -457,7 +482,7 @@ Item {
                             visible: Services.HyprSettingsService.changedCount > 0
                             text: Services.HyprSettingsService.changedCount + " CHANGED"
                             color: Config.ThemeConfig.colors.warning
-                            font.family: Config.ControlConfig.fontMono; font.pixelSize: 10
+                            font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontSmall
                             font.bold: true; font.letterSpacing: 0.8
                         }
                         Item { Layout.fillWidth: true }
@@ -472,7 +497,7 @@ Item {
                     Text { Layout.fillWidth: true
                         text: "Applied live to Hyprland · kept in ~/.config/hypr/velocity-settings.lua · your own config answers again on reset"
                         color: Config.ThemeConfig.colors.textDim; opacity: 0.7
-                        font.family: Config.ControlConfig.fontSans; font.pixelSize: 10 }
+                        font.family: Config.SettingsConfig.fontFamily; font.pixelSize: Config.SettingsConfig.fontSizeSmall }
                 }
             }
         }
