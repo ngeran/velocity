@@ -186,6 +186,16 @@ Item {
     }
 
     function searchIpcOpen(q) {
+        // A palette nobody can see is not open (review 11): the host tree
+        // stays loaded for the bar's idle grace after a hide, so a call that
+        // lands while the card is down would leave a stale query and a
+        // replaced tree for the next show. Show the card first
+        // (`SettingsWindow toggle`). `searchIpcActivateFirst` needs no such
+        // guard: it closes the palette in the same breath — navigating is
+        // its whole purpose.
+        if (!root.windowShown)
+            return
+
         searchPalette.openPalette()
         paletteInput.text = q
         // An IPC call is not a keystroke: run the scan now, not 150 ms
