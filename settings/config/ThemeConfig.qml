@@ -36,13 +36,19 @@
 //   function updateColorToken(key, value) — mutate a single accent token
 //                                            (reassigns whole object so QML
 //                                             change signals fire reactively)
+//   function reloadFromDisk()   — re-read the colors.json cache by path (the
+//                                 entry point for ThemeService's backstops;
+//                                 the MotionConfig idiom)
 //
 // REACTIVITY MODEL
 //   - In-process: ThemeService mutates `colors`/`metadata` directly (or via
 //     updateColorToken); QML re-evaluates every Config.ThemeConfig.colors.*
 //     and UI.Colors.* binding (the latter via the Colors.qml shim).
-//   - External intake: a FileView watches ~/.cache/theme/colors.json so the
-//     active shell still reacts to external writers (theme-switcher CLI).
+//   - External intake: a FileView WATCHES ~/.cache/theme/colors.json
+//     (watchChanges: true — it is off by default in Quickshell; without it
+//     the watcher never fired, S14b) so the active shell reacts to external
+//     writers (theme-switcher CLI, matugen hooks) — in-place edits and
+//     tmp+mv inode swaps alike.
 //
 // I/O TARGETS
 //   READ : ~/.cache/theme/colors.json   (external intake)
@@ -279,43 +285,62 @@ Item {
         root._setColors(next)
     }
 
-    // FileView watcher for event-driven theme sync
+    // FileView watcher for event-driven theme sync — the MotionConfig intake:
+    // onFileChanged only triggers the reload, the re-parse happens in
+    // onTextChanged.
     property var cacheWatcher: FileView {
         path: root.externalCachePath
-
-        onFileChanged: {
-            // FileView.text is a METHOD (not a property) in this Quickshell build
-            let raw = cacheWatcher.text();
-            // Shared core (theme-ingest.parseIngest): trim/dedupe/parse — null
-            // on empty, byte-identical re-read, or unparseable (mid-write;
-            // silent retry on the next event — matches the bar's intake).
-            let hit = ThemeIngest.parseIngest(raw, root.lastCachedData);
-            if (!hit) return;
-
-            if (hit.applied) root.lastCachedTimestamp = hit.applied;
-
-            // Only apply if not a user-initiated change in the last 100ms
-            // This window prevents race conditions where an external write
-            // during a user action would silently drop the user's intent
-            var timeSinceUserChange = Date.now() - (root.metadata.applied ? new Date(root.metadata.applied).getTime() : 0);
-            if (timeSinceUserChange < 100 && root.userInitiatedChange) {
-                if (Config.DebugConfig.debugFile) console.log("[ThemeConfig] External write during user action, skipping");
-                root.lastCachedData = raw.trim();  // Update tracking but don't apply
-                return;
-            }
-
-            if (Config.DebugConfig.debugFile) console.log("[ThemeConfig] Cache file changed, re-applying theme");
-            root.lastCachedData = raw.trim();
-            root.applyTheme(hit.data);
-
-            // Reset user-initiated flag after applying
-            root.userInitiatedChange = false;
-        }
+        watchChanges: true        // OFF by default in Quickshell — without it the handler below never ran
+        printErrors: false        // no cache yet (first boot) is not worth a log line
+        // Re-read BY PATH, asynchronous: also across the tmp+mv inode swap a
+        // writer such as _atomicWrite leaves behind. text() in here is the
+        // STALE cache (the KeybindsOverlay lesson); the bytes arrive below.
+        onFileChanged: reload()
+        onTextChanged: root.ingestCacheText(text())
     }
 
-    // Startup restore: FileView doesn't fire for an already-existing file at
-    // launch, so explicitly read colors.json once on completion to restore the
-    // last-applied theme.
+    // Re-read the cache and let onTextChanged ingest it. ThemeService calls
+    // this when the card opens and from its gated 60 s backstop (the writer
+    // itself needs no nudge: it applies the palette in-process first, and its
+    // own write is caught by the watch). An unchanged file emits no
+    // textChanged — a look that changes nothing is free.
+    function reloadFromDisk() {
+        cacheWatcher.reload()
+    }
+
+    // One ingest path: the watch, the file's own startup read (preload) and
+    // reloadFromDisk() all arrive here.
+    function ingestCacheText(raw) {
+        // Shared core (theme-ingest.parseIngest): trim/dedupe/parse — null
+        // on empty, byte-identical re-read, or unparseable (mid-write;
+        // silent retry on the next event — matches the bar's intake).
+        let hit = ThemeIngest.parseIngest(raw, root.lastCachedData);
+        if (!hit) return;
+
+        if (hit.applied) root.lastCachedTimestamp = hit.applied;
+
+        // Only apply if not a user-initiated change in the last 100ms
+        // This window prevents race conditions where an external write
+        // during a user action would silently drop the user's intent
+        var timeSinceUserChange = Date.now() - (root.metadata.applied ? new Date(root.metadata.applied).getTime() : 0);
+        if (timeSinceUserChange < 100 && root.userInitiatedChange) {
+            if (Config.DebugConfig.debugFile) console.log("[ThemeConfig] External write during user action, skipping");
+            root.lastCachedData = raw.trim();  // Update tracking but don't apply
+            return;
+        }
+
+        if (Config.DebugConfig.debugFile) console.log("[ThemeConfig] Cache file changed, re-applying theme");
+        root.lastCachedData = raw.trim();
+        root.applyTheme(hit.data);
+
+        // Reset user-initiated flag after applying
+        root.userInitiatedChange = false;
+    }
+
+    // Startup restore: fileChanged does not fire for an already-existing file
+    // at launch, so read colors.json once on completion to restore the
+    // last-applied theme. (The watcher's own preload read also lands in
+    // ingestCacheText; parseIngest makes the second of the two a no-op.)
     Component.onCompleted: startupReader.running = true
 
     Process {

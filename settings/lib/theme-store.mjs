@@ -22,6 +22,8 @@
 //   • If those bytes differ from the bytes memory was built from, the bounded
 //     loader re-reads, and the edits are applied to THAT list.
 //   • A write moves the file, so the next batch looks again.
+//   • A lookup (a bare `then`) never waits for OUR write: the list being
+//     written is what the file holds the moment the mv lands.
 //
 //   step   what QML runs                     answered by
 //   read   storeWatcher.reload()             readDone(text | null)  — FileView
@@ -30,6 +32,18 @@
 //   write  _atomicWrite(text)                writeDone(ok)
 //   call   op.then() — nothing; runs once the op's mutation is in the list.
 //          It is always the LAST step of a batch: a callback may queue more.
+//
+//   THREE FACTS ABOUT FileView (Quickshell 0.3.2, read from its source and
+//   measured) that the QML side is written against:
+//   • A read is answered by the FileView's `loaded` / `loadFailed` signals —
+//     NOT by textChanged, which is emitted only when the bytes CHANGED. Most
+//     looks change nothing; answering them from textChanged would park the
+//     sequencer in "read" forever.
+//   • Its own startup read (preload) also answers `loaded`: an answer nobody
+//     asked for still counts as a look (readDone accepts it in any phase).
+//   • With watchChanges on, the watch covers the file AND its parent
+//     directory: an in-place edit, a tmp+mv create, a tmp+mv rename-over and
+//     a deletion all raise fileChanged here.
 //
 // After running a batch QML calls settle() once, so an edit queued behind a
 // bare `then` (which starts nothing in flight) is not left waiting.
@@ -162,8 +176,20 @@ function startLoad(s) {
 // One turn: start the single op that may run now, or apply the next edit.
 function pump(s) {
     // A read / load / write is in flight: its completion pumps again. Nothing
-    // may overtake it — that is the whole sequencing rule.
-    if (s.phase !== "idle") return null;
+    // may overtake it — that is the whole sequencing rule. One exception:
+    // a lookup may run behind OUR write. That list is what the file holds the
+    // moment the mv lands, so it is never older than the file; an edit (a
+    // mutate) still waits, behind the write and the next look.
+    if (s.phase !== "idle") {
+        if (s.phase === "write") {
+            const op = s.queue[0];
+            if (op && !op.mutate && op.then) {
+                s.queue.shift();
+                return [{ do: "call", fn: op.then }];
+            }
+        }
+        return null;
+    }
 
     if (s.wanted) {
         s.wanted = false;
@@ -203,7 +229,8 @@ function pump(s) {
 // at") and run what can run now.
 //
 // A batch that starts here gets its own look: the last read may be arbitrarily
-// old, because the watch can have dropped the change.
+// old, because the watch can have dropped the change. The one lookup that
+// does not is a bare `then` arriving behind our own write (see pump).
 export function request(s, op) {
     if (op) s.queue.push(op);
     if (s.phase === "idle" && s.queue.length === 1) s.disk = null;
@@ -224,7 +251,9 @@ export function settle(s) {
 }
 
 // The FileView reported a change on disk. A read that is running right now
-// started before this event, so its bytes may already be old.
+// started before this event, so its bytes may already be old. The same call
+// is how QML asks for a look on its own (the card opening): "the file moved
+// since anybody looked" is exactly what it says.
 export function fileChanged(s) {
     s.disk = null;
     s.dirty = true;
@@ -232,7 +261,8 @@ export function fileChanged(s) {
 }
 
 // A FileView read completed: `raw` is its text, or null when nothing could be
-// read (no file yet, unreadable).
+// read (no file yet, deleted, unreadable). Also the answer to the FileView's
+// own startup read, which arrives while no read is running.
 export function readDone(s, raw) {
     if (s.phase === "read") s.phase = "idle";
     if (s.dirty) return pump(s);   // already old: pump issues a fresh read

@@ -23,6 +23,18 @@
 //   before every applyTheme + every colors.json write). ThemeConfig therefore
 //   does NOT re-clamp on intake. The bar (separate process) keeps its own
 //   clamp as defense against external writers.
+//
+// SAVED-THEME STORE (S14b) — ~/.config/quickshell/custom-themes.json is a
+//   LIVE file: an editor, git or a script may write it while this runs. The
+//   list in memory is therefore never a snapshot. Nothing is looked up in,
+//   or written from, a list older than the file: each batch of edits — and
+//   each lookup that starts one — first takes a look at the file (a FileView
+//   read by path, zero forks); when its bytes are new, the bounded loader
+//   re-reads it and the edit is applied to the list as it is ON DISK, then
+//   written tmp + mv. A theme added on disk is applicable by name at once
+//   and survives the next save / delete / clone / import. The sequencing and
+//   the merge rules are pure functions in ../lib/theme-store.mjs
+//   (node-tested); this file only runs the steps they answer with.
 // =============================================================================
 
 pragma Singleton
@@ -33,6 +45,7 @@ import "../config" as Config
 import "../lib/theme-core.mjs" as ThemeCore
 import "../lib/theme-sync.mjs" as ThemeSync
 import "../lib/theme-port.mjs" as ThemePort
+import "../lib/theme-store.mjs" as Store
 
 Item {
     id: themeService
@@ -693,22 +706,89 @@ Item {
 
     // =========================================================================
     // CUSTOM SCHEME PERSISTENCE + API
+    // -------------------------------------------------------------------------
+    // custom-themes.json is a LIVE file (header: SAVED-THEME STORE). Three
+    // objects share the work; the ORDER they run in is decided by the pure
+    // sequencer in ../lib/theme-store.mjs (Store), never here:
+    //   storeWatcher  FileView on the store — the event source, zero forks
+    //   customLoader  the bounded `cat` — the only read that parses
+    //   _atomicWrite  the write — tmp + mv; this service stays the one writer
+    // _storeRun() executes the steps the sequencer answers with, mirrors the
+    // list to customThemes and keeps the queue moving.
     // =========================================================================
+    property var _store: Store.createSync()
+
+    // THE EYES. watchChanges is OFF by default in Quickshell; on, the watch
+    // covers the file AND its parent directory, so an in-place edit, a tmp+mv
+    // create or rename-over and a deletion all raise fileChanged (measured on
+    // 0.3.2). reload() re-reads BY PATH — also across an inode swap — and
+    // re-arms the watch. It answers through onLoaded / onLoadFailed, NOT
+    // through onTextChanged: that is emitted only when the bytes changed, and
+    // most looks change nothing. printErrors off — "no store yet" is a normal
+    // first read, not a log line.
+    property var storeWatcher: FileView {
+        path: themeService.customThemesPath
+        watchChanges: true
+        printErrors: false
+        // Only the sequencer decides whether a look runs now: while a load or
+        // a write is in flight the event is noted and the look follows it.
+        onFileChanged: themeService._storeRun(Store.fileChanged(themeService._store))
+        onLoaded: themeService._storeRun(Store.readDone(themeService._store, text()))
+        onLoadFailed: function (error) { themeService._storeRun(Store.readDone(themeService._store, null)) }
+    }
+
+    // THE PARSE. One bounded `cat`. A limit (timeout / byte cap) answers like
+    // a read that could not parse: the list in memory stands and the queue
+    // moves on — BoundedProcess calls onLimit INSTEAD of onDone.
     BoundedProcess {   // bounded: one-shot custom-themes.json read (P8.1)
         id: customLoader
         command: ["sh", "-c", 'cat "$1" 2>/dev/null', "sh", themeService.customThemesPath]
         onDone: function (out) {
-            try {
-                var raw = out.trim()
-                if (raw.length > 0) {
-                    var arr = JSON.parse(raw)
-                    themeService.customThemes = Array.isArray(arr) ? arr : []
-                }
-            } catch (e) { /* no/invalid file yet */ }
+            themeService._storeLoaded(Store.loadDone(themeService._store, out, false))
+        }
+        onLimit: function (reason) {
+            console.error("[ThemeService] custom-themes.json read " + reason + " — keeping the list in memory")
+            themeService._storeLoaded(Store.loadDone(themeService._store, "", true))
         }
     }
 
-    function loadCustomThemes() { customLoader.run() }
+    // Runs one batch of sequencer steps. `call` is always the last step of a
+    // batch, and a callback may queue more; a read / load / write answers
+    // later through this same function.
+    function _storeRun(steps) {
+        for (var i = 0; steps && i < steps.length; i++) {
+            var st = steps[i]
+            if (st.do === "read") {
+                storeWatcher.reload()
+            } else if (st.do === "load") {
+                customLoader.run()
+            } else if (st.do === "write") {
+                themeService._writeCustomThemes(st.text)
+            } else if (st.do === "call") {
+                st.fn()
+            }
+        }
+        // The list is replaced, never mutated: a new reference is a new list.
+        if (themeService.customThemes !== themeService._store.list)
+            themeService.customThemes = themeService._store.list
+        // A batch that started nothing in flight (a bare `then`) must not
+        // leave the edit queued behind it waiting for an unrelated event.
+        if (themeService._store.phase === "idle" && themeService._store.queue.length > 0)
+            themeService._storeRun(Store.settle(themeService._store))
+    }
+
+    // A load only runs when the file said something memory did not know.
+    // Those are not our bytes: _atomicWrite's idempotence map must not take
+    // the next write as "already on disk".
+    function _storeLoaded(steps) {
+        themeService._forgetLastStoreWrite()
+        themeService._storeRun(steps)
+    }
+
+    /** Re-read the saved themes from disk through the bounded loader. */
+    function loadCustomThemes() {
+        themeService._storeRun(Store.refresh(themeService._store))
+    }
 
     function saveCustomTheme(name) {
         var n = (name || "").trim()
@@ -723,41 +803,55 @@ Item {
             if (Object.prototype.hasOwnProperty.call(c, k)) entry.colors[k] = c[k]
         }
         // No cap (P5.4): the Themes page's custom grid scrolls — a saved
-        // palette must never silently evict another.
-        var arr = themeService.customThemes.filter(function(e) { return e.name !== n })
-        arr.unshift(entry)
-        themeService.customThemes = arr
-        themeService._writeCustomThemes()
+        // palette must never silently evict another. The entry is built NOW,
+        // from the live palette; it replaces the entry of that name on the
+        // list as it is ON DISK, so a palette added by another tool survives.
+        themeService._storeRun(Store.request(themeService._store, {
+            mutate: function(list) { return Store.upsert(list, entry) }
+        }))
     }
 
     function deleteCustomTheme(name) {
-        themeService.customThemes = themeService.customThemes.filter(function(e) { return e.name !== name })
-        themeService._writeCustomThemes()
+        themeService._storeRun(Store.request(themeService._store, {
+            mutate: function(list) { return Store.remove(list, name) }
+        }))
     }
 
     // CLONE: a card's palette saved under a name of its own ("<name> copy",
     // numbered when taken) and applied — a copy to edit without touching the
     // original. Saved clamped, like an import, so what the card showed is
     // what a later click puts back. Returns the new name for the editor.
+    // The returned name comes from memory; the entry itself takes the next
+    // free name on the list as it is ON DISK, so a copy another tool added a
+    // moment ago is never overwritten. The two differ exactly when memory is
+    // behind the file (a copy added — or removed — by another tool since the
+    // last look): the editor is then told `answer`, the store keeps `savedAs`.
     function cloneTheme(name, palette) {
-        var base = (name || "theme") + " copy"
-        var taken = Object.create(null)
-        for (var i = 0; i < themeService.customThemes.length; i++) taken[themeService.customThemes[i].name] = true
-        var n = base, k = 2
-        while (taken[n]) { n = base + " " + k; k++ }
+        var answer = Store.nextCopyName(themeService.customThemes, name)
+        var savedAs = answer
         var bundle = themeService.normalizeBundle(palette || Config.ThemeConfig.colors)
         themeService.clampOLED(bundle, themeService.isOledClampActive)
-        themeService.customThemes = [{ name: n, colors: bundle }].concat(themeService.customThemes)
-        themeService._writeCustomThemes()
-        themeService.applyCustomTheme(n)
-        return n
+        themeService._storeRun(Store.request(themeService._store, {
+            mutate: function(list) {
+                savedAs = Store.nextCopyName(list, name)
+                return Store.upsert(list, { name: savedAs, colors: bundle })
+            },
+            then: function() { themeService.applyCustomTheme(savedAs) }
+        }))
+        return answer
     }
 
     function applyCustomTheme(name) {
-        var found = null
-        for (var i = 0; i < themeService.customThemes.length; i++) {
-            if (themeService.customThemes[i].name === name) { found = themeService.customThemes[i]; break }
-        }
+        // A lookup takes its own look first: a theme added to the store by
+        // another tool is applicable by name without a restart. (The lookup
+        // does not wait for a write of ours that is in flight.)
+        themeService._storeRun(Store.request(themeService._store, { then: function() {
+            themeService._applyCustomEntry(Store.find(themeService._store.list, name))
+        } }))
+    }
+
+    // The apply itself, on the entry as the store holds it.
+    function _applyCustomEntry(found) {
         if (!found || !found.colors) return
 
         var bundle = themeService.normalizeBundle(found.colors)
@@ -776,8 +870,52 @@ Item {
         themeService.cancelPreview()
     }
 
-    function _writeCustomThemes() {
-        themeService._atomicWrite(themeService.customThemesPath, JSON.stringify(themeService.customThemes));
+    // The write. Always the whole list, always after a completed look, always
+    // tmp + mv — and answered through the sequencer (also when _atomicWrite
+    // skips it as identical bytes, which calls back at once).
+    function _writeCustomThemes(text) {
+        themeService._atomicWrite(themeService.customThemesPath, text, function(ok) {
+            themeService._storeRun(Store.writeDone(themeService._store, ok))
+        })
+    }
+
+    // _atomicWrite skips a write whose bytes equal the last ones it wrote to
+    // the path. After a load those bytes are somebody else's: forget them, or
+    // "delete the theme that was just added on disk" would bring back exactly
+    // the old bytes, be skipped as a no-op, and leave the addition on disk.
+    function _forgetLastStoreWrite() {
+        themeService._lastWritten[themeService.customThemesPath] = ""
+    }
+
+    // =========================================================================
+    // THEME CACHE + SAVED-THEME STORE — BACKSTOPS (zero forks; nothing runs
+    // while the card is hidden)
+    // -------------------------------------------------------------------------
+    // Two events outside the flows above re-arm them:
+    //   • the card opens — ONE look at each file. A change whose event went
+    //     unseen while nobody was looking is caught the moment somebody does
+    //     (WallpaperService's rescan-on-open rule).
+    //   • a 60 s reload of the colors.json cache — the MotionConfig pattern
+    //     for the tmp+rename caveat. watchChanges covers in-place edits and
+    //     (measured on 0.3.2) the tmp+mv inode swap; reload() needs neither:
+    //     it re-reads by path and re-creates the inotify watch if that was
+    //     ever dropped. Gated on the card being open — the settings palette
+    //     is painted only while it is.
+    // =========================================================================
+    Connections {
+        target: Config.SharedState
+        function onDashboardVisibleChanged() {
+            if (!Config.SharedState.dashboardVisible) return
+            Config.ThemeConfig.reloadFromDisk()
+            themeService._storeRun(Store.fileChanged(themeService._store))
+        }
+    }
+
+    Timer {
+        interval: 60000
+        repeat: true
+        running: Config.SharedState.dashboardVisible
+        onTriggered: Config.ThemeConfig.reloadFromDisk()
     }
 
     // =========================================================================
@@ -853,12 +991,12 @@ Item {
         var bundle = themeService.normalizeBundle(r.colors)
         themeService.clampOLED(bundle, themeService.isOledClampActive)
         // Save as a CUSTOM theme (dedupe by scheme name), then apply through
-        // the normal custom-theme path — one apply path for both.
-        themeService.customThemes =
-            [{ name: r.name, colors: bundle }].concat(
-                themeService.customThemes.filter(function(e) { return e.name !== r.name }))
-        themeService._writeCustomThemes()
-        themeService.applyCustomTheme(r.name)
+        // the normal custom-theme path — one apply path for both. Both on the
+        // list as it is ON DISK (see SAVED-THEME STORE).
+        themeService._storeRun(Store.request(themeService._store, {
+            mutate: function(list) { return Store.upsert(list, { name: r.name, colors: bundle }) },
+            then: function() { themeService.applyCustomTheme(r.name) }
+        }))
         var note = (r.invalid && r.invalid.length > 0)
             ? " (" + r.invalid.length + " bad token(s) skipped: " + r.invalid.join(",") + ")" : ""
         themeService.portStatus = "imported \"" + r.name + "\"" + note

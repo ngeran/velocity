@@ -3,7 +3,8 @@
 // snapshot that every save rewrote from memory) right next to the sequencer
 // that replaces it, then drives the sequencer through the interleavings it
 // exists for: own-write echoes, a change landing mid-read, a missing or broken
-// store, a failed or limited read, a failed write.
+// store, a failed or limited read, a failed write, the FileView's own startup
+// read, a lookup behind our own write, and the merge rules one by one.
 import { strict as assert } from "node:assert"
 import {
     createSync, request, refresh, settle, fileChanged, readDone, loadDone, writeDone,
@@ -46,6 +47,7 @@ function shell(disk) {
         }
         // as _storeRun does: a bare `then` starts nothing in flight
         if (s.phase === "idle" && s.queue.length > 0) w.run(settle(s))
+        return steps                  // what the sequencer answered (null when it said nothing)
     }
     w.read = () => { w.seen++; return w.run(readDone(s, w.pendingRead)) }
     w.load = () => { w.seen++; return w.run(loadDone(s, w.disk === null ? "" : w.disk, false)) }
@@ -123,7 +125,7 @@ ok("upsert: the entry goes first and the earlier one of that name is gone", () =
     const list = [A, B, C]
     const next = upsert(list, { name: "B", colors: { background: "#ffffff" } })
     assert.deepEqual(names(next), ["B", "A", "C"])
-    assert.equal(next[1].colors.background, "#ffffff")
+    assert.equal(next[0].colors.background, "#ffffff")   // the entry that went first
     assert.deepEqual(names(list), ["A", "B", "C"])   // the input is never mutated
     assert.deepEqual(names(upsert(list, D)), ["D", "A", "B", "C"])
 })
@@ -359,6 +361,105 @@ ok("a long mixed run keeps the invariant and lands every edit in order", () => {
     // no two writes without a completed look between them (also asserted per step)
     const log = w.log.slice(2)
     for (let i = 1; i < log.length; i++) assert.ok(!(log[i] === "write" && log[i - 1] === "write"), "write,write at " + i)
+})
+
+// ---------------------------------------------------------------------------
+// How the real FileView answers (Quickshell 0.3.2, measured) and the merge
+// rules, one each: external add, concurrent edit, external delete, a deleted
+// file, malformed bytes, a name colliding with an external copy.
+// ---------------------------------------------------------------------------
+ok("the FileView's own startup read answers a look nobody asked for — it counts, nothing hangs", () => {
+    const s = createSync()
+    assert.deepEqual(dos(refresh(s)), ["load"])               // Component.onCompleted → loadCustomThemes()
+    // FileView preloads by itself; its `loaded` lands while the cat is still out.
+    assert.equal(readDone(s, store(A)), null)                 // noted as the look…
+    assert.equal(s.phase, "load")                             // …and it did not disturb the load
+    assert.equal(loadDone(s, store(A) + "\n", false), null)   // memory level with it: no further read
+    assert.equal(s.phase, "idle")
+    assert.deepEqual(names(s.list), ["A"])
+})
+
+ok("a lookup does not wait for our own write — clone and import apply right behind it", () => {
+    const w = shell(store(A))
+    const order = []
+    w.run(request(w.s, {
+        mutate: l => { order.push("mutate"); return upsert(l, C) },      // cloneTheme()
+        then: () => {
+            order.push("then")
+            w.run(request(w.s, { then: () => { order.push("apply") } }))  // → applyCustomTheme()
+        }
+    }))
+    w.read()                                                  // the batch's look
+    assert.deepEqual(order, ["mutate", "then", "apply"])      // all three before the mv landed
+    assert.equal(w.s.phase, "write")
+    assert.equal(w.run(request(w.s, { mutate: l => upsert(l, D) })), null)   // an EDIT still waits
+    w.settle()
+    assert.deepEqual(names(JSON.parse(w.disk)), ["D", "C", "A"])
+})
+
+ok("concurrent edit: an entry changed on disk is the one memory keeps — and the one the next write saves", () => {
+    const w = shell(store(A, B))
+    const A2 = { name: "A", colors: { background: "#abcdef" }, author: "someone" }
+    w.disk = store(A2, B)                                     // an external tool edited A; no event seen
+    w.run(request(w.s, { mutate: l => upsert(l, C) }))        // saveCustomTheme("C")
+    w.settle()
+    assert.equal(find(w.s.list, "A").colors.background, "#abcdef")   // not memory's old A
+    assert.equal(find(w.s.list, "A").author, "someone")              // keys this service never writes ride along
+    assert.deepEqual(names(JSON.parse(w.disk)), ["C", "A", "B"])
+})
+
+ok("external delete: a theme removed on disk stays removed through the next save", () => {
+    const w = shell(store(A, B, C))
+    w.disk = store(A, C)                                      // B removed by an external tool
+    w.run(request(w.s, { mutate: l => upsert(l, D) }))
+    w.settle()
+    assert.deepEqual(names(JSON.parse(w.disk)), ["D", "A", "C"])
+})
+
+ok("external add + external delete land together, in one levelling", () => {
+    const w = shell(store(A, B, C))
+    w.disk = store(C, D)                                      // another tool swapped B for D
+    w.run(request(w.s, { then: () => {} }))                   // any lookup (the Themes page opening)
+    w.settle()
+    assert.deepEqual(names(w.s.list), ["C", "D"])             // disk order, disk members
+})
+
+ok("a deleted store file is not an empty store: the list is kept and the next save recreates the file", () => {
+    const w = shell(store(A, B))
+    w.disk = null                                             // rm custom-themes.json
+    w.run(request(w.s, { then: () => {} }))                   // the watch fires; a lookup follows
+    w.settle()
+    assert.deepEqual(names(w.s.list), ["A", "B"])             // not blanked
+    w.run(request(w.s, { mutate: l => remove(l, "A") }))
+    w.settle()
+    assert.deepEqual(names(JSON.parse(w.disk)), ["B"])        // the file is back, minus the deletion
+})
+
+ok("clone: the copy is named against the store as it is ON DISK — an external copy is never overwritten", () => {
+    const w = shell(store(A))
+    const ext = { name: "Sumi copy", colors: { background: "#ffffff" } }
+    w.disk = store(A, ext)                                    // added by another tool; the watch never fired
+    let savedAs = null
+    w.run(request(w.s, {                                      // cloneTheme("Sumi"): memory said "Sumi copy"
+        mutate: l => { savedAs = nextCopyName(l, "Sumi"); return upsert(l, { name: savedAs, colors: {} }) },
+        then: () => {}
+    }))
+    w.settle()
+    assert.equal(nextCopyName([A], "Sumi"), "Sumi copy")      // what the editor was told (from memory)
+    assert.equal(savedAs, "Sumi copy 2")                      // what the store kept: taken on the fresh list
+    const onDisk = JSON.parse(w.disk)
+    assert.deepEqual(names(onDisk), ["Sumi copy 2", "A", "Sumi copy"])
+    assert.equal(onDisk[2].colors.background, "#ffffff")      // the external copy, intact
+})
+
+ok("one name twice on disk: one card (the first), and the next write of that name leaves one entry", () => {
+    const dup = store(A, { name: "A", colors: { background: "#ffffff" } }, B)
+    assert.equal(parseStore(dup).list.length, 3)              // nothing is dropped on read
+    const w = shell(dup)
+    assert.equal(find(w.s.list, "A").colors.background, "#000000")
+    w.run(request(w.s, { mutate: l => upsert(l, { name: "A", colors: { background: "#123456" } }) }))
+    w.settle()
+    assert.deepEqual(names(JSON.parse(w.disk)), ["A", "B"])
 })
 
 console.log(`theme-store.test: ${n} passed`)
