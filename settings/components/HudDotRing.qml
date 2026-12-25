@@ -88,7 +88,7 @@ Item {
             text: root.caption
             color: Config.ThemeConfig.colors.textDim
             font.family: Config.ControlConfig.fontNerd
-            font.pixelSize: Math.max(7, Math.round(root.height * 0.052))
+            font.pixelSize: Math.max(10, Math.round(root.height * 0.052))   // the 10 px value-face floor
             font.bold: true
             font.letterSpacing: 1.0
         }
