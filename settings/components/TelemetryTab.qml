@@ -22,9 +22,10 @@
 // is gone (draft §5).
 //
 // GRANT LIFECYCLE: onLoaded flips coreVisible on; the loader binding flips it
-// off on window-hide AND when the tab item itself is no longer visible (S14:
-// `active` also requires `root.visible` — the slot fades to invisible when
-// another tab is chosen), and Component.onDestruction covers the destroy path
+// off on window-hide AND should the tab item itself ever be made invisible
+// (S14: `active` also requires `root.visible`; the shell hides the slot
+// Loader, which leaves the tab's own flag alone), and Component.onDestruction
+// covers the destroy path
 // (the host idle-unload) — a plain Loader-destruction emits no activeChanged,
 // which is exactly how the old embedded copy could have leaked the grant past
 // a tab switch.
@@ -87,15 +88,6 @@ Item {
         onTriggered: if (root.m) root.m.extendLease(45)
     }
 
-    // The cluster is wanted while the window is shown, the bar bridge is up
-    // AND the tab item itself is visible. Read through a function, not a bare
-    // binding: while an item is still being created its own `visible` reads
-    // as undefined, and a binding built on it would try to assign undefined
-    // to the Loader's bool.
-    function _clusterWanted() {
-        return root.shown && root.m !== null && root.visible
-    }
-
     // =========================================================================
     // CONTENT — the cluster, at its natural height, on the page inset (draft
     // §3.3: 24 px left, 8 px right; the tab manages its own padding, its
@@ -128,14 +120,14 @@ Item {
             // either tab keeps does NOT flip it. Gating on the metrics
             // identity makes the grant self-heal a bridge re-attach
             // (new object → reload → re-grant); Component.onDestruction
-            // on the tab root releases it on every unload path. The
-            // `root.visible` term unloads the cluster — and releases the
-            // grant — as soon as the tab item stops being visible, not
-            // only once the whole window hides (S14).
+            // on the tab root releases it on every unload path — on a tab
+            // switch too, since the shell unloads the page after the fade
+            // grace. The `root.visible` term (S14) covers a tab item made
+            // invisible in place; the slot Loader's own flag is not that.
             Loader {
                 id: clusterLoader
                 Layout.fillWidth: true
-                active: root._clusterWanted()
+                active: root.shown && root.visible && root.m !== null
                 sourceComponent: Components.CoreSystemPane { }
                 onLoaded: if (root.m) root.m.coreVisible = true
                 onActiveChanged: if (!active && root.m) root.m.coreVisible = false

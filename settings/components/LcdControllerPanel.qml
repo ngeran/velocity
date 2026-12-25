@@ -321,7 +321,10 @@ Components.Card {
                     font.letterSpacing: 1
                     elide: Text.ElideRight
                     Layout.minimumWidth: 0
-                    Layout.maximumWidth: implicitWidth
+                    // Rounded up: a fractional implicitWidth (letterSpacing)
+                    // would hand the Text a width one pixel under its text,
+                    // and it would elide.
+                    Layout.maximumWidth: Math.ceil(implicitWidth)
                     Layout.fillWidth: true
                 }
                 Leader { }
