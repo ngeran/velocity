@@ -270,8 +270,8 @@ Item {
                     Row {
                         spacing: 4
                         Rectangle {
-                        // 42 px wide: CENTER at the 10 px value floor is 36 px of text and keeps
-                        // ~3 px of side padding, as the 36 px box gave the 8 px type it was cut for.
+                            // 42 px wide: CENTER at the 10 px value floor is 36 px of text and keeps
+                            // ~3 px of side padding, as the 36 px box gave the 8 px type it was cut for.
                             width: 42; height: 22
                             color: root.transitionType === "fade" ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.secondary, 0.20) : Config.ThemeConfig.colors.surfaceVariant
                             border.color: root.transitionType === "fade" ? Config.ThemeConfig.colors.secondary : Config.ThemeConfig.colors.border; border.width: 1

@@ -61,10 +61,10 @@ Item {
         : Services.HostBridge.log.entries.count
 
     // ---- match gating: the search scan runs only in flight AND on screen ----
-    // Same terms as streamWanted. A hidden tab, the EVENTS view or a window
-    // that is not shown keeps its last count and recounts once when back.
-    readonly property bool matchesWanted: visible && Config.SharedState.dashboardVisible
-                                         && mode === "journal"
+    // The stream gate itself, aliased so the two cannot drift. A hidden tab,
+    // the EVENTS view or a window that is not shown keeps its last count and
+    // recounts once when back.
+    readonly property bool matchesWanted: streamWanted
     onMatchesWantedChanged: if (matchesWanted) recomputeMatches()
 
     // ---- stream gating: tab visible AND window shown AND on the journal view ----
