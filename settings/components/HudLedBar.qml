@@ -2,9 +2,29 @@
 // HudLedBar.qml — discrete LED segment meter (the mock's 50-tick load bar)
 // =============================================================================
 // N segments in a row with fixed gaps; the first round(value/100·N) are LIT
-// (accent + soft glow), the rest dim. A 2px midpoint tick overlays the center
-// (mock's 50% marker). All colors default from HudConfig; consumers may pass
+// (accent), the rest dim. A 2px midpoint tick overlays the center (mock's
+// 50% marker). All colors default from ThemeConfig tokens; consumers may pass
 // a tier color (loadTier) as litColor.
+//
+// Restyled in place (draft §3.9): the glow rectangle that stood behind every
+// lit segment is gone — a segment is flat ink, the caller's colour at full
+// strength while lit, the dim track otherwise. Segments are square (radius
+// 0: the Square Rule, and a rounded corner leaves lit sub-pixels on a
+// QD-OLED). The band's geometry is not touched: still N segments, still
+// `segmentGap` apart, still (width - (N - 1) * gap) / N wide, the tick still
+// 2 px at the same x. `glowAlpha` is kept as an accepted no-op so callers
+// written for the glow still load.
+//
+// PUBLIC API:
+//   property real value         0..100
+//   property int segments       segment count
+//   property int midpointIndex  -1 = no marker
+//   property color litColor     ink of the lit segments
+//   property color dimColor     ink of the unlit segments
+//   property int segmentGap     px between two segments
+//   property real glowAlpha     accepted, no effect (No-Glow)
+//   readonly property int litCount   segments lit at this value
+//   readonly property real segW     one segment's width
 // =============================================================================
 
 import QtQuick
@@ -16,9 +36,11 @@ Item {
     property real value: 0                 // 0..100
     property int segments: 50
     property int midpointIndex: -1         // -1 = no marker
-    property color litColor: Config.HudConfig.amber
-    property color dimColor: Config.HudConfig.ledDim
+    property color litColor: Config.ThemeConfig.colors.warning
+    property color dimColor: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.20)
     property int segmentGap: 3
+    // Accepted for source compatibility and deliberately unread: nothing in
+    // this component glows (No-Glow). A caller may still pass it.
     property real glowAlpha: 0.25
 
     readonly property int litCount: value > 0
@@ -36,32 +58,23 @@ Item {
             y: 0
             width: root.segW
             height: root.height
-            // glow bleed behind lit segments (mock led-active box-shadow)
-            Rectangle {
-                anchors.centerIn: parent
-                width: parent.width + 2
-                height: parent.height + 6
-                radius: 2
-                color: Config.ThemeConfig.tint(root.litColor, root.glowAlpha)
-                visible: model.index < root.litCount
-                Behavior on visible { enabled: false }
-            }
             Rectangle {
                 anchors.fill: parent
-                radius: 1
+                radius: 0
                 color: model.index < root.litCount ? root.litColor : root.dimColor
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: Config.MotionConfig.flap } }
             }
         }
     }
 
-    // midpoint marker (50% tick) — overlays the flow like the mock's divider
+    // midpoint marker (50% tick) — overlays the flow like the mock's divider;
+    // a hairline-weight line (the quietest rung of the edge ladder)
     Rectangle {
         visible: root.midpointIndex >= 0
         x: root.midpointIndex * (root.segW + root.segmentGap) - 1
         y: -1
         width: 2
         height: root.height + 2
-        color: Config.HudConfig.textFaint
+        color: Config.ThemeConfig.colors.outlineVariant
     }
 }

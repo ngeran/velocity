@@ -6,6 +6,21 @@
 // dot-matrix numeral (Doto) with a mono caption underneath — e.g. "23" over
 // "GPU · 40°". Pure vector + text; repaints on value/colour/size change only,
 // never per frame (OLED/CPU discipline).
+//
+// Restyled in place (draft §3.9): flat ink from the theme. The lit dots take
+// the caller's accent at full strength, the track is a wash of `text`, the
+// numeral is `text` and the caption `textDim` — every ink a ThemeConfig token
+// or a tint of one, so the ring retints with the palette. Nothing here glows,
+// layers or blends. The dots stay round: they are indicators, the one shape
+// the Square Rule keeps. The core numeral is bold (regular and bold are the
+// only weights) and never under Tokens.minDisplayPx.
+//
+// PUBLIC API:
+//   property real value        0..100 — lit fraction of the ring
+//   property string valueText  the big Doto numeral inside
+//   property string caption    mono caption under the numeral ("" hides it)
+//   property color accent      ink of the lit dots
+//   property color trackColor  ink of the unlit dots
 // =============================================================================
 
 import QtQuick
@@ -17,8 +32,8 @@ Item {
     property real value: 0              // 0..100 — lit fraction of the ring
     property string valueText: "0"      // the big Doto numeral inside
     property string caption: ""         // mono caption under the numeral
-    property color accent: Config.HudConfig.amber
-    property color trackColor: Config.HudConfig.ledDim
+    property color accent: Config.ThemeConfig.colors.warning
+    property color trackColor: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.20)
 
     onValueChanged: canvas.requestPaint()
     onAccentChanged: canvas.requestPaint()
@@ -59,17 +74,17 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.valueText
-            color: Config.HudConfig.textHi
-            font.family: Config.HudConfig.fontDoto
-            font.weight: Font.Black
-            font.pixelSize: Math.round(root.height * 0.24)
+            color: Config.ThemeConfig.colors.text
+            font.family: Config.Tokens.fontDisplay
+            font.bold: true
+            font.pixelSize: Math.max(Config.Tokens.minDisplayPx, Math.round(root.height * 0.24))
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: root.caption !== ""
             text: root.caption
-            color: Config.HudConfig.textMid
-            font.family: Config.HudConfig.fontData
+            color: Config.ThemeConfig.colors.textDim
+            font.family: Config.ControlConfig.fontNerd
             font.pixelSize: Math.max(7, Math.round(root.height * 0.052))
             font.bold: true
             font.letterSpacing: 1.0
