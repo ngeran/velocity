@@ -124,7 +124,12 @@ Item {
 
     // ── scroll position (the masthead's read marker rides it, S5) ──────────
     // 0..1 through the page's scrollable span; a page that fits reports 0.
-    readonly property real scrollProgress: {
+    // Stored, and moved only by the page's offset: content that grows (metrics
+    // arriving) changes the span, not where the page is read, so it must never
+    // reach the masthead as a scroll.
+    property real scrollProgress: 0
+
+    function _readProgress() {
         var span = flick.contentHeight - flick.height
         if (span <= 1)
             return 0
@@ -153,6 +158,9 @@ Item {
     }
 
     function _ingestIdentity(raw) {
+        // The file is the whole truth: a key it no longer carries falls back.
+        root.userName = "NIKOS"
+        root.roleText = "NETWORK ENGINEER"
         var lines = String(raw || "").split("\n")
         for (var i = 0; i < lines.length; i++) {
             var eq = lines[i].indexOf("=")
@@ -443,6 +451,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            onContentYChanged: root.scrollProgress = root._readProgress()
             contentWidth: width
             contentHeight: rowsCol.height
             flickableDirection: Flickable.VerticalFlick
