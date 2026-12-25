@@ -32,9 +32,10 @@
 // (_subRowTabs below): CONTROL since S10a, SETTINGS since S18a. The compact
 // rail has room for numerals only — it
 // never opens a folder (compact screens switch sections through an in-page
-// segment row). The search field is still a click target that opens the
-// floating palette: the input moves in-index with S19b, and until then the
-// pointer resting on the field is its "focused" state.
+// segment row). The search field is a click target that opens the shell's
+// search palette: in index widths the palette takes the field's own place
+// (S19b — it reads `searchFieldY` and the metrics below), on the compact
+// rail it floats over the content.
 //
 // TAB KEYS AND ORDER ARE CONTRACT: the rows are the nav registry
 // (settings/lib/nav-registry.mjs), built by SettingsWindowShell and handed in
@@ -52,6 +53,8 @@
 //   signal tabSelected(int index)                    a folder or page row was clicked
 //   signal subSelected(int tabIndex, string subKey)  a folder's sub-row was clicked
 //   signal searchRequested()
+//   property bool searchActive       a query stands in the index's search
+//                                    field: the hits replace the rows (S19b)
 // =============================================================================
 
 import QtQuick
@@ -99,6 +102,11 @@ Rectangle {
     // A tail claims "live" only while its page is shown.
     property bool windowShown: false
 
+    // True while a query stands in the index's search field (the shell's
+    // palette, in place). The numbered rows step aside for the hits and are
+    // back when the query goes — a hidden row takes no hover and no click.
+    property bool searchActive: false
+
     readonly property bool compact: Config.UIScale.compact
     readonly property var metrics: Services.HostBridge.metrics
 
@@ -121,8 +129,8 @@ Rectangle {
             if (!target.leased) sidebarRoot.sampleSeen = false
         }
     }
-    // The pointer resting on the search field — its "focused" state until the
-    // input moves in-index (S19b).
+    // The pointer resting on the search field — its "focused" state while
+    // the palette is shut (in index widths the palette covers the field).
     readonly property bool searchLit: searchArea.containsMouse
 
     // =========================================================================
@@ -141,6 +149,9 @@ Rectangle {
     readonly property int washX: Config.Tokens.spacingMd - Config.Tokens.spacingSm
     readonly property int headHeight: 40
     readonly property int searchHeight: 36
+    // The search field's y in this column: the top margin plus the head with
+    // its gap. The shell's search palette opens exactly there (S19b).
+    readonly property int searchFieldY: Config.Tokens.spacingLg + headHeight + Config.Tokens.spacingSm
     readonly property int rowHeight: 34
     // Sub-rows (draft §3.1): 30 px leaves, one 22 px indent per depth, hung
     // on a 1 px guide 16 px in — under the folder's numeral column.
@@ -251,7 +262,7 @@ Rectangle {
                     Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
                 }
 
-                // Key hint for the in-index search (S19b binds the key).
+                // Key hint for the in-index search: `/` opens it (S19b).
                 Text {
                     anchors {
                         right: parent.right
@@ -312,6 +323,10 @@ Rectangle {
 
             delegate: Item {
                 id: navRow
+
+                // The search's hits take the rows' place while a query
+                // stands (S19b); a hidden row takes no hover and no click.
+                visible: !sidebarRoot.searchActive
 
                 readonly property int tabIndex: index
                 readonly property bool isActive: sidebarRoot.currentIndex === navRow.tabIndex

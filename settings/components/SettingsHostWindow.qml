@@ -273,8 +273,10 @@ Item {
             // Key handler — Escape closes. Lives on the backdrop (OverlayShell
             // card pattern): a Keys attached property on the PanelWindow root
             // can't attach — the window is not an Item (P1.11 journal fix).
+            // Layered (S19b): an open search palette closes first.
             Keys.onEscapePressed: {
-                hostRoot.shown = false
+                if (!dashboard.dismissLayer())
+                    hostRoot.shown = false
             }
         }
 
@@ -312,8 +314,12 @@ Item {
             // Focus handling — close when losing focus to outside
             focus: true
 
+            // Layered Escape (S19b): an open search palette closes first,
+            // the card on the next press. `/`, Ctrl+K and the tab cycles are
+            // the shell's own (SettingsWindowShell, beside the palette).
             Keys.onEscapePressed: {
-                hostRoot.shown = false
+                if (!dashboard.dismissLayer())
+                    hostRoot.shown = false
             }
         }
     }

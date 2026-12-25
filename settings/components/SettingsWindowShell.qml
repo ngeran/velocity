@@ -408,6 +408,9 @@ Item {
             else if (entry.key === "settings") root.openSettingsSection(subKey)
         }
         onSearchRequested: searchPalette.openPalette()
+        // While a query stands, the palette's hits take the rows' place —
+        // in place only (the compact palette floats over the content).
+        searchActive: root.paletteInIndex && searchPalette.open && paletteInput.text !== ""
     }
 
     // =========================================================================
@@ -631,11 +634,67 @@ Item {
     }
 
     // =========================================================================
-    // SEARCH PALETTE — opened from the sidebar magnifier chip. Input + ranked
-    // results over the content; Esc / click-away closes, arrows + Enter run it
-    // keyboard-first. Results come from SearchIndex (rows self-registered),
-    // scanned 150 ms after the last keystroke — one scan per burst (S19a).
+    // SEARCH PALETTE — opened from the index's search field, `/` or Ctrl+K.
+    // At index widths the palette IS the field under the head (square, one
+    // 1 px edge, accent while it holds the focus): once a query stands, its
+    // results cover the numbered tree in the tree's own row idiom, and the
+    // tree is back when the palette closes. On the compact rail it floats
+    // over the content, square (S19b). Esc / click-away closes, arrows +
+    // Enter run it keyboard-first. Results come from SearchIndex (rows
+    // self-registered), scanned 150 ms after the last keystroke — one scan
+    // per burst (S19a).
     // =========================================================================
+
+    // True while the index is drawn (the compact rail has no field to take).
+    readonly property bool paletteInIndex: !Config.UIScale.compact
+
+    // Shortcuts (S19b). They reach this root only when no text field took
+    // the key — a field consumes what is typed into it first.
+    Keys.onPressed: function(event) {
+        if (event.modifiers & Qt.ControlModifier) {
+            if (event.key === Qt.Key_K) {
+                root.openSearch()
+                event.accepted = true
+            } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                root.cycleTab(root.tabCycleDir(event))
+                event.accepted = true
+            }
+        } else if (event.key === Qt.Key_Slash && event.text === "/") {
+            root.openSearch()
+            event.accepted = true
+        }
+    }
+
+    // `/` and Ctrl+K open the palette; an open palette is left as it is.
+    function openSearch() {
+        if (!searchPalette.open) searchPalette.openPalette()
+    }
+
+    // Layered Escape (S19b): the palette is a layer over the card, so the
+    // first Esc closes it and only the next reaches the host's handler.
+    // True when a layer was closed.
+    function dismissLayer() {
+        if (!searchPalette.open) return false
+        searchPalette.closePalette()
+        return true
+    }
+
+    // Ctrl+Tab / Ctrl+Shift+Tab: the neighbouring tab in index order — the
+    // same path a row click takes. A tab cycle is navigation: an open
+    // palette closes with it.
+    function cycleTab(dir) {
+        var n = navRegistry.length
+        if (n < 1) return
+        if (searchPalette.open) searchPalette.closePalette()
+        currentTab = (currentTab + dir + n) % n
+    }
+
+    // The cycle's direction from the key: backward is Key_Backtab on a
+    // real keyboard (the platform maps Shift+Tab to it) — and Shift on Tab
+    // where the mapper does not.
+    function tabCycleDir(event) {
+        return event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1
+    }
 
     // click-away layer (under the palette, over everything else)
     MouseArea {
@@ -651,6 +710,13 @@ Item {
         property bool open: false
         property var results: []
         property int activeIndex: 0
+        // A query with no hit and no scan pending — the zero-result hint.
+        readonly property bool noMatch: open && paletteInput.text !== ""
+                                        && results.length === 0 && !searchDebounce.running
+        // Rows shown under the input: the hits (eight at most), or one line
+        // for a miss.
+        readonly property int placeRows: results.length > 0 ? Math.min(results.length, 8)
+                                                            : (noMatch ? 1 : 0)
 
         function openPalette() {
             open = true
@@ -661,8 +727,10 @@ Item {
         }
         function closePalette() {
             open = false
-            paletteInput.focus = false
             searchDebounce.stop()
+            // Focus back on the shell root, so the shortcuts run there again
+            // and the next Esc reaches the host's handler.
+            root.forceActiveFocus()
         }
         function refresh() {
             results = Services.SearchIndex.search(paletteInput.text)
@@ -693,18 +761,34 @@ Item {
         }
 
         z: 40
-        anchors.top: parent.top
-        anchors.topMargin: 56   // just under the 48px shared header
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: 440
-        height: open ? 47 + Math.min(results.length, 8) * 34 : 0
+        // In place: exactly the index's search field (SidebarNav draws it at
+        // this x / y). The 1 px index divider at the column's right edge
+        // stays visible. Compact: floating, centred under the header.
+        x: root.paletteInIndex ? 0 : (parent.width - width) / 2
+        y: root.paletteInIndex ? navBar.searchFieldY : 56   // 56: just under the 48px shared header
+        width: root.paletteInIndex ? navBar.width - 1 : 440
+        // In place the block is the field plus — once a query stands — the
+        // gap under the field and the rows that take the tree's place.
+        height: open ? (root.paletteInIndex
+                            ? navBar.searchHeight
+                              + (placeRows > 0 ? Config.Tokens.spacingMd + placeRows * navBar.rowHeight : 0)
+                            : 47 + placeRows * 34)
+                     : 0
         visible: open
         color: Config.SettingsConfig.ground
         border.color: paletteInput.activeFocus ? Config.ThemeConfig.colors.accent
                                                : Config.ThemeConfig.colors.border
-        border.width: 1
-        radius: Config.SettingsConfig.radiusMd
+        // In place the field frame is drawn inside the block (the block is
+        // the plain ground); floating, the frame is the palette's own edge.
+        border.width: root.paletteInIndex ? 0 : 1
+        radius: 0   // Square Rule (Q6)
         Behavior on height { NumberAnimation { duration: 80 } }
+
+        // Input-solid: a click on the block's own blank space is not
+        // click-away. Declared first, so it stays under the rows and input.
+        MouseArea {
+            anchors.fill: parent
+        }
 
         ColumnLayout {
             id: paletteBody
@@ -713,12 +797,32 @@ Item {
             anchors.right: parent.right
             spacing: 0
 
-            // ---- input row ----
+            // ---- input row: the index field in place (36 px, its frame
+            // drawn here); the floating palette's 46 px row with the
+            // magnifier on the compact rail ----
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 46
+                Layout.preferredHeight: root.paletteInIndex ? navBar.searchHeight : 46
+
+                // The index's search field, as SidebarNav draws it: square,
+                // one 1 px edge, no fill. The accent edge is its focus.
+                Rectangle {
+                    visible: root.paletteInIndex
+                    x: navBar.inset
+                    y: 0
+                    width: parent.width - 2 * x
+                    height: parent.height
+                    radius: 0
+                    // A Rectangle's default fill is white: the field is its
+                    // edge only.
+                    color: "transparent"
+                    border.width: 1
+                    border.color: paletteInput.activeFocus ? Config.ThemeConfig.colors.accent
+                                                           : Config.ThemeConfig.colors.border
+                }
 
                 Text {
+                    visible: !root.paletteInIndex
                     anchors.left: parent.left
                     anchors.leftMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
@@ -730,9 +834,12 @@ Item {
                 TextInput {
                     id: paletteInput
                     anchors.left: parent.left
-                    anchors.leftMargin: 40
+                    anchors.leftMargin: root.paletteInIndex
+                                     ? navBar.inset + Config.Tokens.spacingMd : 40
                     anchors.right: parent.right
-                    anchors.rightMargin: 14
+                    // In place the `/` hint sits between the text and the edge.
+                    anchors.rightMargin: root.paletteInIndex
+                                      ? navBar.inset + Config.Tokens.spacingMd + 14 : 14
                     anchors.verticalCenter: parent.verticalCenter
                     color: Config.ThemeConfig.colors.text
                     font.family: Config.SettingsConfig.fontFamily
@@ -756,63 +863,130 @@ Item {
                         searchPalette.activateIndex(searchPalette.activeIndex)
                     }
 
+                    // In place the field's own label (the tree's small caps)
+                    // stands in while it is empty; the floating palette keeps
+                    // its plain hint.
                     Text {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         visible: paletteInput.text === ""
-                        text: "search settings…"
+                        text: root.paletteInIndex ? "SEARCH SETTINGS" : "search settings…"
                         color: Config.ThemeConfig.colors.textDim
                         font.family: Config.SettingsConfig.fontFamily
-                        font.pixelSize: 14
-                        opacity: 0.55
+                        font.pixelSize: root.paletteInIndex ? Config.SettingsConfig.fontSizeSmall : 14
+                        font.letterSpacing: root.paletteInIndex ? 1 : 0
+                        opacity: root.paletteInIndex ? 1 : 0.55
                     }
+
+                    // Ctrl+Tab / Ctrl+Shift+Tab cycle the tabs from inside
+                    // the palette too: a Tab would otherwise leave the input.
+                    Keys.onPressed: function(event) {
+                        if ((event.modifiers & Qt.ControlModifier)
+                                && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)) {
+                            root.cycleTab(root.tabCycleDir(event))
+                            event.accepted = true
+                        }
+                    }
+                }
+
+                // The key hint, as the index field draws it.
+                Text {
+                    visible: root.paletteInIndex
+                    anchors.right: parent.right
+                    anchors.rightMargin: navBar.inset + Config.Tokens.spacingMd
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "/"
+                    color: Config.ThemeConfig.colors.textDim
+                    font.family: Config.ControlConfig.fontNerd
+                    font.pixelSize: Config.ControlConfig.fontSmall
                 }
             }
 
+            // In place: the search field's own gap under it (the index's
+            // bottomMargin), so the hits start where the numbered rows do.
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Config.Tokens.spacingMd
+                visible: root.paletteInIndex && searchPalette.placeRows > 0
+            }
+
+            // Floating only: in place the block is the plain ground.
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
                 color: Config.ThemeConfig.colors.border
-                visible: searchPalette.results.length > 0
+                visible: !root.paletteInIndex && searchPalette.results.length > 0
             }
 
-            // ---- results ----
+            // ---- results. In place they take the numbered tree's place in
+            // its own row idiom: the UPPERCASE name in the word face, the
+            // place as the tail in the value face, and a tonal wash — not a
+            // box — for the active row. Floating, the same rows with an
+            // accent wash. ----
             Repeater {
                 model: searchPalette.open ? searchPalette.results.slice(0, 8) : []
 
                 delegate: Rectangle {
+                    id: resultRow
                     required property var modelData
                     required property int index
+                    readonly property bool isActive: index === searchPalette.activeIndex
+
                     Layout.fillWidth: true
                     Layout.preferredHeight: 34
-                    color: index === searchPalette.activeIndex
-                           ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.accent, 0.10)
-                           : "transparent"
+                    color: root.paletteInIndex || !resultRow.isActive
+                           ? "transparent"
+                           : Config.ThemeConfig.tint(Config.ThemeConfig.colors.accent, 0.10)
+
+                    // In place: the current row is a wash, as in the tree.
+                    Rectangle {
+                        visible: root.paletteInIndex
+                        x: navBar.washX
+                        y: 0
+                        width: parent.width - x
+                        height: parent.height
+                        color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.text,
+                                                       resultArea.pressed ? 0.10 : 0.06)
+                        opacity: resultRow.isActive || resultArea.containsMouse ? 1 : 0
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Config.MotionConfig.snap
+                                easing.type: Config.MotionConfig.easeSnap
+                            }
+                        }
+                    }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
+                        anchors.leftMargin: root.paletteInIndex ? navBar.inset : 14
+                        anchors.rightMargin: root.paletteInIndex ? navBar.trailingInset : 14
                         spacing: 8
 
                         Text {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: modelData.title
-                            color: Config.ThemeConfig.colors.text
+                            text: String(resultRow.modelData.title).toUpperCase()
+                            color: root.paletteInIndex && !resultRow.isActive && !resultArea.containsMouse
+                                   ? Config.ThemeConfig.tint(Config.ThemeConfig.colors.text, 0.70)
+                                   : Config.ThemeConfig.colors.text
                             font.family: Config.SettingsConfig.fontFamily
-                            font.pixelSize: 12
+                            font.pixelSize: Config.SettingsConfig.fontSizeLabel
                             font.bold: true
+                            font.letterSpacing: root.paletteInIndex ? 1 : 0
                             elide: Text.ElideRight
                         }
+                        // The tail names the place: its numeral, else its
+                        // section, else its tab.
                         Text {
-                            text: String(modelData.tab).toUpperCase() +
-                                  (modelData.section !== "" ? " · " + String(modelData.section).toUpperCase() : "")
+                            text: {
+                                var e = resultRow.modelData
+                                if (e.numeral) return String(e.numeral)
+                                return String(e.section ? e.section : e.tab).toUpperCase()
+                            }
                             color: Config.ThemeConfig.colors.textDim
-                            font.family: Config.ControlConfig.fontMono
-                            font.pixelSize: 8
-                            font.bold: true
-                            font.letterSpacing: 0.8
+                            font.family: Config.ControlConfig.fontNerd
+                            font.pixelSize: Config.ControlConfig.fontSmall
+                            font.features: { "tnum": 1 }
                         }
                     }
 
@@ -824,6 +998,25 @@ Item {
                         onPositionChanged: searchPalette.activeIndex = index
                         onClicked: searchPalette.activateIndex(index)
                     }
+                }
+            }
+
+            // ---- no hit: one row says so ----
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 34
+                visible: searchPalette.noMatch
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: root.paletteInIndex ? navBar.inset : 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "NO MATCH"
+                    color: Config.ThemeConfig.colors.textDim
+                    font.family: Config.SettingsConfig.fontFamily
+                    font.pixelSize: Config.SettingsConfig.fontSizeLabel
+                    font.bold: true
+                    font.letterSpacing: 1
                 }
             }
         }
@@ -843,8 +1036,8 @@ Item {
         opacity: 0
         color: Config.ThemeConfig.tint(Config.ThemeConfig.colors.accent, 0.10)
         border.color: Config.ThemeConfig.colors.accent
-        border.width: 2
-        radius: 6
+        border.width: 1   // a 1 px flash, square (S19b)
+        radius: 0
         SequentialAnimation {
             id: flashAnim
             NumberAnimation { target: rowFlash; property: "opacity"; to: 1; duration: 90 }
