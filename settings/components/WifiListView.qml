@@ -74,8 +74,8 @@ Item {
 
     // Nerd-font wifi-strength glyphs (4 bars → 1 bar → offline)
     function sigIcon(s) {
-        return !view.linkUp && s === 0 ? "\uF092D"
-             : s >= 70 ? "\uF0928" : s >= 40 ? "\uF0925" : s >= 20 ? "\uF0922" : "\uF091F"
+        return !view.linkUp && s === 0 ? "\u{F092D}"
+             : s >= 70 ? "\u{F0928}" : s >= 40 ? "\u{F0925}" : s >= 20 ? "\u{F0922}" : "\u{F091F}"
     }
 
     // Status line under the SSID — band • security • link speed.
@@ -143,7 +143,7 @@ Item {
             border.color: Config.ThemeConfig.colors.outlineVariant; border.width: 1
             Text {
                 anchors.centerIn: parent
-                text: view.connectionState.wifiEnabled ? view.sigIcon(view.connectionState.signal) : "\uF092D"
+                text: view.connectionState.wifiEnabled ? view.sigIcon(view.connectionState.signal) : "\u{F092D}"
                 font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeTitle
                 color: view.linkUp ? Config.ThemeConfig.colors.success : Config.ThemeConfig.colors.textDim
             }
@@ -195,7 +195,7 @@ Item {
             Behavior on color { ColorAnimation { duration: Config.MotionConfig.snap } }
             Text {
                 anchors.centerIn: parent
-                text: "\uF0004"
+                text: "\u{F0004}"
                 font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeBody
                 color: view.showQr ? Config.ControlConfig.accent : Config.ThemeConfig.colors.text
             }
@@ -482,7 +482,7 @@ Item {
             }
             Item { Layout.fillWidth: true }
             Text {
-                text: "\uF033E"
+                text: "\u{F033E}"
                 font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.SettingsConfig.fontSizeLabel
                 color: Config.ThemeConfig.colors.textDim
             }
@@ -549,7 +549,7 @@ Item {
                         }
                         Text {
                             visible: netRow.modelData.security !== ""
-                            text: "\uF033E"
+                            text: "\u{F033E}"
                             font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel
                             color: Config.ThemeConfig.colors.textDim
                             Layout.alignment: Qt.AlignVCenter
@@ -594,7 +594,7 @@ Item {
                         visible: netRow.editing
 
                         Text {
-                            text: "\uF033E"
+                            text: "\u{F033E}"
                             font.family: Config.ControlConfig.fontNerd; font.pixelSize: Config.ControlConfig.fontLabel
                             color: Config.ThemeConfig.colors.textDim
                         }
