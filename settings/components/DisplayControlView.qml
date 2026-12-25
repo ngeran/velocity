@@ -100,7 +100,7 @@ ColumnLayout {
         s.applyRule({ bitdepth: 10, vrr: s.vrrMode === 0 ? 2 : s.vrrMode, cm: "hdredid",
                       sdrbrightness: 1.0, sdrsaturation: 1.0,
                       sdr_min_luminance: 0.2, sdr_max_luminance: 203 })
-        CommandService.pushLog("[display] QD-OLED safe preset applied", "success")
+        Services.CommandService.pushLog("[display] QD-OLED safe preset applied", "success")
     }
 
     // ── reusable bits ────────────────────────────────────────────────────────
