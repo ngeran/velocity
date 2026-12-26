@@ -4,9 +4,9 @@
 // Speaker glyph (click = mute) · the shared CardSlider bound to the default
 // sink · its own % readout. Drag sets the volume as it goes and release
 // commits it; a wheel notch over the row steps 5 %. The OSD is the feedback
-// for every change here except mid-drag (the owner's rule, revised twice on
-// 2026-12-25): a window that maps while the button is held made the handle
-// stop following the cursor, so a drag shows the OSD when it ends.
+// for every change here (the owner's rule): it is mapped while the pointer
+// is over the slider, before any press, and every drag tick, wheel notch and
+// mute click keeps it on and updates it.
 // Outputs, the mic and per-app streams stay in
 // Settings: OPEN IN SETTINGS > at the foot.
 // Pure view — state lives in AudioService (native PipeWire). Interface
@@ -44,6 +44,34 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: Services.AudioService.hasAudio
         spacing: Config.PopupMetrics.px(8)
+
+        // The OSD is the owner's feedback for a volume change and must stay
+        // on screen while the slider moves. A window that maps during a
+        // press made the handle stop following the cursor, so the OSD is
+        // mapped BEFORE any press: while the pointer is over this row a
+        // timer re-shows it (each call restarts its hide timer) and a drag
+        // then only updates it.
+        HoverHandler {
+            onHoveredChanged: {
+                if (hovered) {
+                    osdKeep.restart()
+                    Services.OsdService.showVolume(
+                        Services.AudioService.volume, Services.AudioService.muted)
+                } else {
+                    osdKeep.stop()
+                }
+            }
+        }
+
+        Timer {
+            id: osdKeep
+            // Hover-gated: started on enter, stopped on leave.
+            interval: 500
+            repeat: true
+            running: false
+            onTriggered: Services.OsdService.showVolume(
+                Services.AudioService.volume, Services.AudioService.muted)
+        }
 
         WheelHandler {
             onWheel: (event) => {
@@ -106,11 +134,17 @@ ColumnLayout {
             dimColor: Config.BarConfig.colorTextDim
             textColor: Config.BarConfig.colorText
             grooveColor: Config.ThemeConfig.hairlineSoft
-            onDragged: function(v) { Services.AudioService.setVolume(v) }
+            onDragged: function(v) {
+                Services.AudioService.setVolume(v)
+                // The hover keep-alive mapped the OSD before the press; this
+                // only updates it, so no window maps mid-drag.
+                if (Services.OsdService.active)
+                    Services.OsdService.showVolume(Math.round(v),
+                        Services.AudioService.muted)
+            }
             onCommitted: function(v) {
                 Services.AudioService.setVolume(v)
-                // The drag itself never calls the OSD: the handle tracks the
-                // cursor locally, and the OSD appears when the drag ends.
+                // Release shows the OSD for its full TTL after the drag.
                 Services.OsdService.showVolume(Math.round(v),
                     Services.AudioService.muted)
             }
