@@ -3,15 +3,16 @@
 // =============================================================================
 // Speaker glyph (click = mute) · the shared CardSlider bound to the default
 // sink · its own % readout. Drag sets the volume as it goes and release
-// commits it; a wheel notch over the row steps 5 %. Nothing here calls the
-// OSD — the bar icon's wheel and the media keys keep that feedback (owner's
-// decision, 2026-12-25). Outputs, the mic and per-app streams stay in
+// commits it; a wheel notch over the row steps 5 %. Every change here also
+// calls the OSD — the owner's rule (revised 2026-12-25): the on-screen volume
+// readout is the feedback, as it is for the icon's wheel and the media keys.
+// Outputs, the mic and per-app streams stay in
 // Settings: OPEN IN SETTINGS > at the foot.
 // Pure view — state lives in AudioService (native PipeWire). Interface
 // follows NetworkCardBody: the card is injected as `tray`, settings deep
 // links come back through settingsRequested(verb). Instantiated lazily by
 // TrayCard on the body's first open; the card's height follows this body's
-// implicitHeight, so the popup is exactly as tall as the fader.
+// implicitHeight, so the popup is as tall as the fader and its settings foot.
 // =============================================================================
 
 import QtQuick
@@ -49,6 +50,12 @@ ColumnLayout {
                     Services.AudioService.volumeUp()
                 else if (event.angleDelta.y < 0)
                     Services.AudioService.volumeDown()
+                else
+                    return
+                // The owner's rule: every volume change here shows the OSD,
+                // as the bar icon's wheel does.
+                Services.OsdService.showVolume(
+                    Services.AudioService.volume, Services.AudioService.muted)
             }
         }
 
@@ -79,7 +86,10 @@ ColumnLayout {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: Services.AudioService.toggleMute()
+                onClicked: {
+                    Services.AudioService.toggleMute()
+                    Services.OsdService.showMute(Services.AudioService.muted)
+                }
             }
         }
 
@@ -95,7 +105,12 @@ ColumnLayout {
             dimColor: Config.BarConfig.colorTextDim
             textColor: Config.BarConfig.colorText
             grooveColor: Config.ThemeConfig.hairlineSoft
-            onDragged: function(v) { Services.AudioService.setVolume(v) }
+            onDragged: function(v) {
+                Services.AudioService.setVolume(v)
+                // The dragged value is the OSD's number; release re-writes it.
+                Services.OsdService.showVolume(Math.round(v),
+                    Services.AudioService.muted)
+            }
             onCommitted: function(v) { Services.AudioService.setVolume(v) }
         }
     }
