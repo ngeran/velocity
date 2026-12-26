@@ -3,9 +3,12 @@
 //   node plugins/nikos.llmgateway/lib/model.test.mjs
 import assert from "node:assert";
 import {
-  UNIT,
-  HEALTH_URL,
-  DASHBOARD_URL,
+  DEFAULT_UNIT_NAME,
+  DEFAULT_BASE_URL,
+  normalizeUnitName,
+  normalizeBaseUrl,
+  healthUrl,
+  dashboardUrl,
   parseStatus,
   stateOf,
   toneFor,
@@ -32,10 +35,49 @@ const ok = (name, fn) => {
 // SECTION: Constants
 // ============================================================
 
-ok("constants name the unit and the two loopback endpoints", () => {
-  assert.strictEqual(UNIT, "llm-gateway");
-  assert.strictEqual(HEALTH_URL, "http://127.0.0.1:8090/healthz");
-  assert.strictEqual(DASHBOARD_URL, "http://127.0.0.1:8090/dashboard");
+ok("defaults name this machine's unit and the deployed gateway address", () => {
+  assert.strictEqual(DEFAULT_UNIT_NAME, "llm-gateway");
+  assert.strictEqual(DEFAULT_BASE_URL, "http://127.0.0.1:24681");
+});
+
+// ============================================================
+// SECTION: Settings values
+// ============================================================
+
+ok("normalizeUnitName keeps a single-word name and trims the spaces around it", () => {
+  assert.strictEqual(normalizeUnitName("llm-gateway"), "llm-gateway");
+  assert.strictEqual(normalizeUnitName("  gateway.service  "), "gateway.service");
+});
+
+ok("normalizeUnitName falls back for anything systemctl cannot take as one word", () => {
+  assert.strictEqual(normalizeUnitName(""), DEFAULT_UNIT_NAME);
+  assert.strictEqual(normalizeUnitName(undefined), DEFAULT_UNIT_NAME);
+  assert.strictEqual(normalizeUnitName(null), DEFAULT_UNIT_NAME);
+  assert.strictEqual(normalizeUnitName("two words"), DEFAULT_UNIT_NAME);
+  assert.strictEqual(normalizeUnitName("line\nbreak"), DEFAULT_UNIT_NAME);
+  assert.strictEqual(normalizeUnitName(".."), DEFAULT_UNIT_NAME);
+  assert.strictEqual(normalizeUnitName("-"), DEFAULT_UNIT_NAME);
+});
+
+ok("normalizeBaseUrl drops surrounding whitespace and trailing slashes", () => {
+  assert.strictEqual(normalizeBaseUrl("http://127.0.0.1:24681"), "http://127.0.0.1:24681");
+  assert.strictEqual(normalizeBaseUrl("  http://10.0.0.5:24681/  "), "http://10.0.0.5:24681");
+  assert.strictEqual(normalizeBaseUrl("http://10.0.0.5:24681///"), "http://10.0.0.5:24681");
+});
+
+ok("normalizeBaseUrl falls back for anything that is not an http(s) address", () => {
+  assert.strictEqual(normalizeBaseUrl(""), DEFAULT_BASE_URL);
+  assert.strictEqual(normalizeBaseUrl(undefined), DEFAULT_BASE_URL);
+  assert.strictEqual(normalizeBaseUrl("127.0.0.1:24681"), DEFAULT_BASE_URL);
+  assert.strictEqual(normalizeBaseUrl("ftp://127.0.0.1"), DEFAULT_BASE_URL);
+  assert.strictEqual(normalizeBaseUrl("http://host with space"), DEFAULT_BASE_URL);
+});
+
+ok("the two endpoints sit under the configured base, defaults included", () => {
+  assert.strictEqual(healthUrl("http://127.0.0.1:24681"), "http://127.0.0.1:24681/healthz");
+  assert.strictEqual(dashboardUrl("http://127.0.0.1:24681/"), "http://127.0.0.1:24681/dashboard");
+  assert.strictEqual(healthUrl(""), "http://127.0.0.1:24681/healthz");
+  assert.strictEqual(dashboardUrl("nonsense"), "http://127.0.0.1:24681/dashboard");
 });
 
 // ============================================================
@@ -246,6 +288,11 @@ ok("statusJson round-trips through JSON with every key present", () => {
     healthMs: 12,
     lastError: "",
   });
+});
+
+ok("statusJson reports the unit name the service was configured with", () => {
+  assert.strictEqual(JSON.parse(statusJson({ unit: "gateway-alt" })).unit, "gateway-alt");
+  assert.strictEqual(JSON.parse(statusJson({})).unit, DEFAULT_UNIT_NAME);
 });
 
 ok("statusJson fills defaults for a bare poll", () => {

@@ -24,11 +24,12 @@ dashboard.
   The hover label adds the uptime.
 - **Popup** — state, uptime and health; START / STOP / RESTART, each enabled
   only where it can succeed (Start on inactive or failed, Stop on active or
-  activating, Restart on active); OPEN DASHBOARD opens
-  `http://127.0.0.1:8090/dashboard`.
-- **Health** — `GET http://127.0.0.1:8090/healthz`, at most one request per
-  poll and only while the unit is active. A 200 within 4 s is healthy and its
-  round-trip is the latency shown; anything else reads NOT ANSWERING.
+  activating, Restart on active); OPEN DASHBOARD opens the dashboard under
+  the configured `baseUrl` (default `http://127.0.0.1:24681`).
+- **Health** — `GET <baseUrl>/healthz` (default `http://127.0.0.1:24681/healthz`),
+  at most one request per poll and only while the unit is active. A 200 within
+  4 s is healthy and its round-trip is the latency shown; anything else reads
+  NOT ANSWERING.
 - **Polling** — every `refreshIntervalSec` at rest, every second while the
   popup is open. A probe or an action that hangs is reaped by a watchdog.
   Polling stops while the plugin is disabled: the service root attaches on
@@ -42,10 +43,16 @@ dashboard.
 ## Settings
 
 - `refreshIntervalSec` (default 5, min 2) — seconds between polls at rest.
+- `baseUrl` (default `http://127.0.0.1:24681`) — where the gateway listens; the
+  health probe and the dashboard link are paths under it. A value that is not
+  an http(s) address falls back to the default.
+- `unitName` (default `llm-gateway`) — the systemd user unit the pill follows
+  and the Start / Stop / Restart buttons act on. Anything that is not a single
+  systemd word falls back to the default.
 
 ## Security
 
 - The admin token never enters the bar process. The only request the plugin
-  makes is `GET /healthz` on loopback; the dashboard asks for the token in the
-  browser.
+  makes is `GET /healthz` (to the configured `baseUrl`); the dashboard asks
+  for the token in the browser.
 - `commands` lists exactly what runs: `systemctl`.

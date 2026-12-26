@@ -4,7 +4,7 @@
 // Owns every probe and keeps the unit picture the pill and the popup read:
 //   * ONE one-shot `systemctl --user show` per poll — an argv literal, no shell —
 //     reaped by a watchdog if it hangs
-//   * ONE `GET /healthz` on loopback per poll, only while the unit is active
+//   * ONE `GET /healthz` at the configured address per poll, only while the unit is active
 //   * Start / Stop / Restart as one-shot systemctl actions, each followed by a
 //     fresh poll
 //   * cadence: refreshIntervalSec at rest, 1 s while the popup is open
@@ -26,6 +26,11 @@ Item {
 
     // ── settings (pushed by ServiceRoot) ─────────────────────────────────────
     property int refreshIntervalSec: 5
+    // Where the gateway listens and which unit it runs as: plugin settings, normalized
+    // in configure() — a typo in Settings falls back to the model's default, never to a
+    // broken probe or a systemctl call with garbage in it.
+    property string baseUrl: Model.DEFAULT_BASE_URL
+    property string unitName: Model.DEFAULT_UNIT_NAME
     // True while the popup is open: polls once a second so uptime and latency stay live.
     property bool pollFast: false
 
@@ -101,6 +106,10 @@ Item {
         var v = values || {}
         if (v.refreshIntervalSec !== undefined)
             root.refreshIntervalSec = Model.clampIntervalSec(v.refreshIntervalSec)
+        if (v.unitName !== undefined)
+            root.unitName = Model.normalizeUnitName(v.unitName)
+        if (v.baseUrl !== undefined)
+            root.baseUrl = Model.normalizeBaseUrl(v.baseUrl)
     }
 
     // ── unit poll ────────────────────────────────────────────────────────────
@@ -112,7 +121,7 @@ Item {
         if (!root.isOwned || statusProc.running) return
         root._statusBuf = ""
         root._statusErrBuf = ""
-        statusProc.command = ["systemctl", "--user", "show", Model.UNIT, "-p", "LoadState", "-p", "ActiveState", "-p", "SubState", "-p", "ExecMainStartTimestamp"]
+        statusProc.command = ["systemctl", "--user", "show", root.unitName, "-p", "LoadState", "-p", "ActiveState", "-p", "SubState", "-p", "ExecMainStartTimestamp"]
         statusProc.running = true
     }
 
@@ -176,7 +185,7 @@ Item {
                 root.healthMs = -1
             }
         }
-        xhr.open("GET", Model.HEALTH_URL)
+        xhr.open("GET", Model.healthUrl(root.baseUrl))
         sentAt = Date.now()
         xhr.send()
     }
@@ -212,7 +221,7 @@ Item {
         if (actionProc.running) return
         root._actionVerb = verb
         root._actionErrBuf = ""
-        actionProc.command = ["systemctl", "--user", verb, Model.UNIT]
+        actionProc.command = ["systemctl", "--user", verb, root.unitName]
         actionProc.running = true
     }
 
@@ -253,6 +262,7 @@ Item {
     // ── status (the `status` IPC verb) ───────────────────────────────────────
     function statusJson() {
         return Model.statusJson({
+            unit: root.unitName,
             state: root.unitState,
             loadState: root.loadState,
             activeState: root.activeState,

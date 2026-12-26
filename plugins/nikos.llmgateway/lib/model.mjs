@@ -8,17 +8,54 @@
 // SECTION: Constants
 // ============================================================
 
-// The systemd user unit the gateway runs as. omni-nix owns the unit and its config; this
-// plugin only observes and controls it.
-export const UNIT = "llm-gateway";
-
-// Loopback endpoints. The health probe is the only request the bar ever makes; the admin
-// token never enters the bar process (the dashboard page asks for it in the browser).
-export const HEALTH_URL = "http://127.0.0.1:8090/healthz";
-export const DASHBOARD_URL = "http://127.0.0.1:8090/dashboard";
+// The systemd user unit the gateway runs as, and the address its HTTP door listens on.
+// Both are plugin settings (manifest.json, read by LlmGatewayService.configure): the
+// gateway must stay portable, so nothing here is hardcoded — another machine is another
+// value in Settings ▸ Plugins. The defaults are this machine's: the unit omni-nix
+// installs, and the address the gateway has used since the autostart deploy.
+export const DEFAULT_UNIT_NAME = "llm-gateway";
+export const DEFAULT_BASE_URL = "http://127.0.0.1:24681";
 
 // Floor for the poll interval: a faster cadence would be an idle-time CPU cost for nothing.
 export const MIN_INTERVAL_SEC = 2;
+
+// ============================================================
+// SECTION: Settings values
+// ============================================================
+
+// Settings arrive as whatever Settings holds — possibly empty, possibly a typo. These
+// bring a value back to a safe shape before the service uses it: anything unusable falls
+// back to the default, so a bad value in Settings can never take the probe down.
+
+// A unit name goes to systemctl as one argv entry, so it must be a single word: systemd's
+// own alphabet (letters, digits, and -_.: @, where @ marks a template instance). It also
+// needs at least one letter or digit — names made only of punctuation (".", "..", "-")
+// are systemd rejects too, so they fall back instead of reading NOT INSTALLED.
+export function normalizeUnitName(value) {
+  const name = String(value || "").trim();
+  const shaped = /^[A-Za-z0-9_.:@-]+$/.test(name);
+  const hasWord = /[A-Za-z0-9]/.test(name);
+  return shaped && hasWord ? name : DEFAULT_UNIT_NAME;
+}
+
+// The base URL loses surrounding whitespace and any trailing slashes, so
+// "http://host:24681/" and "http://host:24681" behave the same. It must name an http(s)
+// address; anything else falls back to the default.
+export function normalizeBaseUrl(value) {
+  const url = String(value || "").trim().replace(/\/+$/, "");
+  return /^https?:\/\/[^\s]+$/.test(url) ? url : DEFAULT_BASE_URL;
+}
+
+// The two endpoints under the base URL: the health probe — the only request the bar ever
+// makes, and it never carries the admin token (the dashboard page asks for it in the
+// browser) — and the dashboard link, which only ever goes to the browser.
+export function healthUrl(baseUrl) {
+  return normalizeBaseUrl(baseUrl) + "/healthz";
+}
+
+export function dashboardUrl(baseUrl) {
+  return normalizeBaseUrl(baseUrl) + "/dashboard";
+}
 
 // ============================================================
 // SECTION: Unit status parsing
@@ -180,7 +217,7 @@ export function clampIntervalSec(value, fallback = 5) {
 export function statusJson(fields) {
   const source = fields || {};
   return JSON.stringify({
-    unit: UNIT,
+    unit: source.unit || DEFAULT_UNIT_NAME,
     state: source.state || "unknown",
     loadState: source.loadState || "",
     activeState: source.activeState || "",

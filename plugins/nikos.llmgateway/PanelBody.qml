@@ -196,7 +196,7 @@ ColumnLayout {
         label: "OPEN DASHBOARD"
         glyph: G.glyph("openInNew")
         primary: true
-        onClicked: Qt.openUrlExternally(Model.DASHBOARD_URL)
+        onClicked: Qt.openUrlExternally(Model.dashboardUrl(body.svc.baseUrl))
     }
 
     // ── inline building blocks ───────────────────────────────────────────────
