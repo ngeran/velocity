@@ -307,9 +307,10 @@ PanelWindow {
                 }
             }
 
-            // ── Volume ── mockup port: hero %, dB scale, OUTPUT SINK picker,
-            // MUTE footer. Outputs, mic and per-app streams live in Settings.
-            // (I8: VolumeBody.qml, instantiated on the body's first open.)
+            // ── Volume ── one fader: speaker glyph (mute) · CardSlider · its
+            // % readout. Outputs, the mic and per-app streams live in
+            // Settings. (I8: VolumeBody.qml, instantiated on the body's
+            // first open; the card's height follows the body's implicitHeight.)
             Loader {
                 id: volLoader
                 active: card._volumeEverOpened
