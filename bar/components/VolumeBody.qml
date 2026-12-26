@@ -3,9 +3,10 @@
 // =============================================================================
 // Speaker glyph (click = mute) · the shared CardSlider bound to the default
 // sink · its own % readout. Drag sets the volume as it goes and release
-// commits it; a wheel notch over the row steps 5 %. Every change here also
-// calls the OSD — the owner's rule (revised 2026-12-25): the on-screen volume
-// readout is the feedback, as it is for the icon's wheel and the media keys.
+// commits it; a wheel notch over the row steps 5 %. The OSD is the feedback
+// for every change here except mid-drag (the owner's rule, revised twice on
+// 2026-12-25): a window that maps while the button is held made the handle
+// stop following the cursor, so a drag shows the OSD when it ends.
 // Outputs, the mic and per-app streams stay in
 // Settings: OPEN IN SETTINGS > at the foot.
 // Pure view — state lives in AudioService (native PipeWire). Interface
@@ -105,13 +106,14 @@ ColumnLayout {
             dimColor: Config.BarConfig.colorTextDim
             textColor: Config.BarConfig.colorText
             grooveColor: Config.ThemeConfig.hairlineSoft
-            onDragged: function(v) {
+            onDragged: function(v) { Services.AudioService.setVolume(v) }
+            onCommitted: function(v) {
                 Services.AudioService.setVolume(v)
-                // The dragged value is the OSD's number; release re-writes it.
+                // The drag itself never calls the OSD: the handle tracks the
+                // cursor locally, and the OSD appears when the drag ends.
                 Services.OsdService.showVolume(Math.round(v),
                     Services.AudioService.muted)
             }
-            onCommitted: function(v) { Services.AudioService.setVolume(v) }
         }
     }
 
