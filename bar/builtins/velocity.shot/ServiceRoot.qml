@@ -189,7 +189,7 @@ Item {
         }
     }
 
-    // toast button (text-only, no fills — QD-OLED); VolumeBody MediaButton idiom
+    // toast button (text-only, no fills — QD-OLED)
     component ToastButton: Text {
         signal activated()
         font.family: root.bar ? root.bar.fontFamily : "monospace"
